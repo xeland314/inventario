@@ -99,7 +99,7 @@ export default function InventarioList(): React.JSX.Element {
         <input
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
-          placeholder="Buscar compu, disco, GGM-..., marca, ID o UUID..."
+          placeholder="Buscar compu, disco, ORG-..., marca, ID o UUID..."
           className="w-full border border-slate-200 rounded-xl px-4 py-3 min-h-[44px] text-sm focus:border-sky-500 focus:outline-none pr-10"
         />
         <span className="absolute right-3 top-3 text-slate-400 text-sm">⌕</span>

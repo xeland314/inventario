@@ -3,7 +3,7 @@
 > Con escáner + etiquetas ya existentes, costo casi 0.
 
 ## Objetivo
-Abrir sesión “Inventario Icon 2026-09”, escanear QRs en campo y al cerrar comparar:
+Abrir sesión “Inventario Sede B 2026-09”, escanear QRs en campo y al cerrar comparar:
 - **faltantes** → esperados en sede pero no escaneados (candidatos a `extraviado`)
 - **sobrantes** → escaneados pero no esperados para esa sede (otra sede o sin sede)
 - **correctos** → escaneados que sí estaban esperados
@@ -71,8 +71,8 @@ Sobrantes incluye también `toma_items` con `dispositivo_id IS NULL` (etiqueta s
 
 `toma_test.go`:
 
-- `TestTomaCrearListar` — tecnico crea toma Icon, lector lista.
-- `TestTomaEscanearYComparar` — crear 3 dispositivos Icon (A,B,C) y 1 Matriz (X), crear toma Icon, escanear A,B (correctos) + X (sobrante, otra sede) → GET toma: faltantes 1 (C), correctos 2, sobrantes 1.
+- `TestTomaCrearListar` — tecnico crea toma Sede B, lector lista.
+- `TestTomaEscanearYComparar` — crear 3 dispositivos Sede B (A,B,C) y 1 Sede A (X), crear toma Sede B, escanear A,B (correctos) + X (sobrante, otra sede) → GET toma: faltantes 1 (C), correctos 2, sobrantes 1.
 - `TestTomaCodigoBarras` — escanear via `ET-XXXX` y `dispositivo_id` directo.
 - `TestTomaCerrarYCandidatosExtraviado` — al cerrar, faltantes sigue disponible para luego pasar a `extraviado` manual (no auto cambia estado).
 - `TestTomaRoles` — lector POST /api/tomas 403, lector escanear 201, lector cerrar 403.
@@ -87,7 +87,7 @@ Con `newTomaRouter`.
 No UI completa en este plan (solo API). Dashboard (04) puede mostrar botón “Iniciar toma”.
 
 ## Riesgos
-- `sede` texto libre → faltantes falsos si “Icon” vs “icon”. Futuro normalizar sedes.
+- `sede` texto libre → faltantes falsos si “Sede B” vs “sede b”. Futuro normalizar sedes.
 - Escaneo sin etiqueta asignada no aporta a faltantes, queda en sobrantes para detectar etiquetas huérfanas.
 
 ## Commit

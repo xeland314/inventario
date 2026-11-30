@@ -229,7 +229,7 @@ export default function ConjuntosManager(): React.JSX.Element {
             <input name="cantidad_actual" type="number" min="0" defaultValue={0} placeholder="Stock inicial" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             <input name="cantidad_minima" type="number" min="0" defaultValue={0} placeholder="Mínimo alerta" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             <input name="ubicacion" placeholder="Ubicación (Caja A, cajón 3...)" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
-            <input name="sede" placeholder="Sede (Matriz, Icon...)" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            <input name="sede" placeholder="Sede (Sede A, Sede B...)" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             <input name="proveedor" placeholder="Proveedor" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             <input name="costo_unitario" type="number" step="0.001" placeholder="Costo unitario" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             <input name="etiqueta_id" placeholder="Etiqueta QR opcional (UUID o ET-XXXX)" className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-mono sm:col-span-2" />
@@ -398,7 +398,7 @@ export default function ConjuntosManager(): React.JSX.Element {
                     </select>
                     <input type="number" value={movCantidad} onChange={(e) => setMovCantidad(parseInt(e.target.value, 10) || 0)} className="w-24 border border-slate-200 rounded-lg px-2 py-2 text-xs" />
                   </div>
-                  <input value={movNota} onChange={(e) => setMovNota(e.target.value)} placeholder="Nota (ej: armado PC GGM-001)" className="w-full border border-slate-200 rounded-lg px-2 py-2 text-xs" />
+                  <input value={movNota} onChange={(e) => setMovNota(e.target.value)} placeholder="Nota (ej: armado PC ORG-001)" className="w-full border border-slate-200 rounded-lg px-2 py-2 text-xs" />
                   <button onClick={() => handleMov(c.id)} className="w-full bg-sky-600 text-white py-2 rounded-full text-xs font-semibold">
                     Confirmar {movTipo}
                   </button>

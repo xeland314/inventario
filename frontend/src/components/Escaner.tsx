@@ -550,7 +550,7 @@ export default function Escaner({ onScan, onDeviceFound }: EscanerProps): React.
                   type="text"
                   value={manual}
                   onChange={(e) => setManual(e.target.value)}
-                  placeholder="Pegar o escribir código manual (GGM-..., CJ-..., ET-...)"
+                  placeholder="Pegar o escribir código manual (ORG-..., CJ-..., ET-...)"
                   className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-mono focus:border-sky-500 focus:outline-none shadow-inner"
                 />
                 <button

@@ -44,7 +44,7 @@ CREATE INDEX IF NOT EXISTS idx_reportes_dispositivo ON reportes(dispositivo_id);
 CREATE INDEX IF NOT EXISTS idx_reportes_creador ON reportes(creado_por);
 ```
 
-Seed: si `SELECT count(*) FROM usuarios = 0` → crear `admin / Admin123!` rol tecnico (bcrypt cost 10). Log en stdout.
+Seed: si `SELECT count(*) FROM usuarios = 0` → crear `admin / <CONTRASEÑA_INICIAL>` rol tecnico (bcrypt cost 10). Log en stdout.
 
 Migración: `InitDB` crea tablas si no existen; no rompe BD con 10 dispositivos existentes. `ALTER TABLE` no aplica (tablas nuevas).
 
@@ -112,8 +112,8 @@ Todos `go test ./... -count=1 -v` con Strawberry gcc como antes. `InitDB` en `:m
 go test ./internal/handlers -run TestAuth -count=1 -v
 go build -o inventario.exe .
 npx astro build (o npm run build) — login.astro compila
-curl -X POST localhost:8080/api/auth/register -d '{"username":"admin","password":"Admin123!","rol":"tecnico"}'
-curl -X POST localhost:8080/api/auth/login -d '{"username":"admin","password":"Admin123!"}'
+curl -X POST localhost:8080/api/auth/register -d '{"username":"admin","password":"<CONTRASEÑA_INICIAL>","rol":"tecnico"}'
+curl -X POST localhost:8080/api/auth/login -d '{"username":"admin","password":"<CONTRASEÑA_INICIAL>"}'
 curl -H "Authorization: Bearer <token>" localhost:8080/api/dispositivos
 ```
 

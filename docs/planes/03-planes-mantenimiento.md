@@ -4,7 +4,7 @@
 
 ## Objetivo
 Hoy `mantenimientos` solo es historial. Falta **qué va a pasar**: planes periódicos
-- por dispositivo (ej. `GGM-SRV-01` pasta térmica cada 365d)
+- por dispositivo (ej. `ORG-SRV-01` pasta térmica cada 365d)
 - por tipo (todos `UPS` cada 180d, `Impresora` cada 90d)
 Al registrar un mantenimiento real se recalcula `proxima_fecha = fecha_real + cada_dias` (cuenta desde real, no desde planificado → si hay retraso no queda vencido inmediato).
 

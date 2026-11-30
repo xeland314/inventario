@@ -53,8 +53,8 @@ func TestTomaCrearListar(t *testing.T) {
 	tok := loginUser(t, r, "admin", "Admin123!")
 	registerUser(t, r, "lector1", "Lector123!", "lector", tok)
 	tokLector := loginUser(t, r, "lector1", "Lector123!")
-	// tecnico crea toma Icon
-	req := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Icon", "descripcion": "Inventario Icon 2026-09"})
+	// tecnico crea toma Sede B
+	req := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Sede B", "descripcion": "Inventario Sede B 2026-09"})
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	if w.Code != 201 {
@@ -86,10 +86,10 @@ func TestTomaEscanearYComparar(t *testing.T) {
 	r := newTomaRouter(db)
 	registerUser(t, r, "admin", "Admin123!", "tecnico", "")
 	tok := loginUser(t, r, "admin", "Admin123!")
-	// crear 3 Icon (A,B,C) y 1 Matriz (X)
+	// crear 3 Sede B (A,B,C) y 1 Sede A (X)
 	devIDs := map[string]string{}
 	for _, d := range []struct{ codigo, sede string }{
-		{"TOMA-A", "Icon"}, {"TOMA-B", "Icon"}, {"TOMA-C", "Icon"}, {"TOMA-X", "Matriz"},
+		{"TOMA-A", "Sede B"}, {"TOMA-B", "Sede B"}, {"TOMA-C", "Sede B"}, {"TOMA-X", "Sede A"},
 	} {
 		req := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": d.codigo, "numero_serie": "SN-" + d.codigo, "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": d.sede})
 		w := httptest.NewRecorder()
@@ -112,8 +112,8 @@ func TestTomaEscanearYComparar(t *testing.T) {
 		wA := httptest.NewRecorder()
 		r.ServeHTTP(wA, reqA)
 	}
-	// crear toma Icon
-	reqT := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Icon"})
+	// crear toma Sede B
+	reqT := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Sede B"})
 	wT := httptest.NewRecorder()
 	r.ServeHTTP(wT, reqT)
 	var resT map[string]interface{}
@@ -140,7 +140,7 @@ func TestTomaEscanearYComparar(t *testing.T) {
 	if int(detail["correctos_count"].(float64)) != 2 {
 		t.Fatalf("correctos 2 expected got %v", detail["correctos_count"])
 	}
-	// sobrantes debe ser 1 (X de Matriz)
+	// sobrantes debe ser 1 (X de Sede A)
 	if int(detail["sobrantes_count"].(float64)) != 1 {
 		t.Fatalf("sobrantes 1 expected got %v", detail["sobrantes_count"])
 	}
@@ -161,8 +161,8 @@ func TestTomaCodigoBarras(t *testing.T) {
 	r := newTomaRouter(db)
 	registerUser(t, r, "admin", "Admin123!", "tecnico", "")
 	tok := loginUser(t, r, "admin", "Admin123!")
-	// dispositivo Icon
-	reqD := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "CB-1", "numero_serie": "SN-CB1", "tipo": "Monitor", "marca": "LG", "modelo": "M1", "sede": "Icon"})
+	// dispositivo Sede B
+	reqD := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "CB-1", "numero_serie": "SN-CB1", "tipo": "Monitor", "marca": "LG", "modelo": "M1", "sede": "Sede B"})
 	wD := httptest.NewRecorder()
 	r.ServeHTTP(wD, reqD)
 	var resD map[string]interface{}
@@ -188,7 +188,7 @@ func TestTomaCodigoBarras(t *testing.T) {
 	wA := httptest.NewRecorder()
 	r.ServeHTTP(wA, reqA)
 	// toma
-	reqT := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Icon"})
+	reqT := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Sede B"})
 	wT := httptest.NewRecorder()
 	r.ServeHTTP(wT, reqT)
 	var resT map[string]interface{}
@@ -202,7 +202,7 @@ func TestTomaCodigoBarras(t *testing.T) {
 		t.Fatalf("codigo_barras escanear %d %s", wS.Code, wS.Body.String())
 	}
 	// escanear via dispositivo_id directo (otro dispositivo)
-	reqD2 := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "CB-2", "numero_serie": "SN-CB2", "tipo": "Mouse", "marca": "Logi", "modelo": "M1", "sede": "Icon"})
+	reqD2 := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "CB-2", "numero_serie": "SN-CB2", "tipo": "Mouse", "marca": "Logi", "modelo": "M1", "sede": "Sede B"})
 	wD2 := httptest.NewRecorder()
 	r.ServeHTTP(wD2, reqD2)
 	var resD2 map[string]interface{}
@@ -237,12 +237,12 @@ func TestTomaCerrarYCandidatosExtraviado(t *testing.T) {
 	r := newTomaRouter(db)
 	registerUser(t, r, "admin", "Admin123!", "tecnico", "")
 	tok := loginUser(t, r, "admin", "Admin123!")
-	// dispositivo Icon
-	reqD := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "CLOSE-1", "numero_serie": "SN-C1", "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": "Icon"})
+	// dispositivo Sede B
+	reqD := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "CLOSE-1", "numero_serie": "SN-C1", "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": "Sede B"})
 	wD := httptest.NewRecorder()
 	r.ServeHTTP(wD, reqD)
 	// toma
-	reqT := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Icon"})
+	reqT := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Sede B"})
 	wT := httptest.NewRecorder()
 	r.ServeHTTP(wT, reqT)
 	var resT map[string]interface{}
@@ -289,22 +289,22 @@ func TestTomaRoles(t *testing.T) {
 	registerUser(t, r, "lector1", "Lector123!", "lector", tokAdmin)
 	tokLector := loginUser(t, r, "lector1", "Lector123!")
 	// lector POST toma 403
-	req := authReq("POST", "/api/tomas", tokLector, map[string]interface{}{"sede": "Icon"})
+	req := authReq("POST", "/api/tomas", tokLector, map[string]interface{}{"sede": "Sede B"})
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	if w.Code != 403 {
 		t.Fatalf("lector crear toma should 403 got %d", w.Code)
 	}
 	// tecnico crea
-	req2 := authReq("POST", "/api/tomas", tokAdmin, map[string]interface{}{"sede": "Icon"})
+	req2 := authReq("POST", "/api/tomas", tokAdmin, map[string]interface{}{"sede": "Sede B"})
 	w2 := httptest.NewRecorder()
 	r.ServeHTTP(w2, req2)
 	var res map[string]interface{}
 	json.Unmarshal(w2.Body.Bytes(), &res)
 	tomaID := res["id"].(string)
 	// lector escanear 201 (con dispositivo)
-	// primero crear dispositivo Icon via tecnico
-	reqD := authReq("POST", "/api/dispositivos", tokAdmin, map[string]interface{}{"codigo_activo": "ROLE-D1", "numero_serie": "SN-RD1", "tipo": "Tablet", "marca": "Samsung", "modelo": "M1", "sede": "Icon"})
+	// primero crear dispositivo Sede B via tecnico
+	reqD := authReq("POST", "/api/dispositivos", tokAdmin, map[string]interface{}{"codigo_activo": "ROLE-D1", "numero_serie": "SN-RD1", "tipo": "Tablet", "marca": "Samsung", "modelo": "M1", "sede": "Sede B"})
 	wD := httptest.NewRecorder()
 	r.ServeHTTP(wD, reqD)
 	var resD map[string]interface{}
@@ -337,7 +337,7 @@ func TestTomaDuplicadoIgnora(t *testing.T) {
 	r := newTomaRouter(db)
 	registerUser(t, r, "admin", "Admin123!", "tecnico", "")
 	tok := loginUser(t, r, "admin", "Admin123!")
-	reqD := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "DUP-1", "numero_serie": "SN-DUP", "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": "Matriz"})
+	reqD := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "DUP-1", "numero_serie": "SN-DUP", "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": "Sede A"})
 	wD := httptest.NewRecorder()
 	r.ServeHTTP(wD, reqD)
 	var resD map[string]interface{}
@@ -352,7 +352,7 @@ func TestTomaDuplicadoIgnora(t *testing.T) {
 	reqA := authReq("POST", "/api/etiquetas/"+eid+"/asociar", tok, map[string]interface{}{"dispositivo_id": did})
 	wA := httptest.NewRecorder()
 	r.ServeHTTP(wA, reqA)
-	reqT := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Matriz"})
+	reqT := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Sede A"})
 	wT := httptest.NewRecorder()
 	r.ServeHTTP(wT, reqT)
 	var resT map[string]interface{}
@@ -395,7 +395,7 @@ func TestAuditoriaToma(t *testing.T) {
 	rAud := newTomaRouter(db) // shares DB but need audit query via direct DB or via toma router? Use DB query
 	registerUser(t, rAud, "admin", "Admin123!", "tecnico", "")
 	tok := loginUser(t, rAud, "admin", "Admin123!")
-	req := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Icon"})
+	req := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Sede B"})
 	w := httptest.NewRecorder()
 	rAud.ServeHTTP(w, req)
 	var res map[string]interface{}
@@ -421,12 +421,12 @@ func TestTomaFiltradaPorSedeSinDadoDeBaja(t *testing.T) {
 	r := newTomaRouter(db)
 	registerUser(t, r, "admin", "Admin123!", "tecnico", "")
 	tok := loginUser(t, r, "admin", "Admin123!")
-	// activo Icon
-	reqA := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "FILT-A", "numero_serie": "SN-FA", "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": "Icon", "estado": "activo"})
+	// activo Sede B
+	reqA := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "FILT-A", "numero_serie": "SN-FA", "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": "Sede B", "estado": "activo"})
 	wA := httptest.NewRecorder()
 	r.ServeHTTP(wA, reqA)
-	// dado_de_baja Icon no debe contar como esperado
-	reqB := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "FILT-B", "numero_serie": "SN-FB", "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": "Icon", "estado": "activo"})
+	// dado_de_baja Sede B no debe contar como esperado
+	reqB := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "FILT-B", "numero_serie": "SN-FB", "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": "Sede B", "estado": "activo"})
 	wB := httptest.NewRecorder()
 	r.ServeHTTP(wB, reqB)
 	var resB map[string]interface{}
@@ -434,8 +434,8 @@ func TestTomaFiltradaPorSedeSinDadoDeBaja(t *testing.T) {
 	bID := resB["id"].(string)
 	// dar de baja B directamente (bypass router, no necesita auditoria)
 	db.Exec(`UPDATE dispositivos SET estado='dado_de_baja' WHERE id=?`, bID)
-	// toma Icon
-	reqT := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Icon"})
+	// toma Sede B
+	reqT := authReq("POST", "/api/tomas", tok, map[string]interface{}{"sede": "Sede B"})
 	wT := httptest.NewRecorder()
 	r.ServeHTTP(wT, reqT)
 	var resT map[string]interface{}

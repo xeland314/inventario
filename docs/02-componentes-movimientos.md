@@ -26,7 +26,7 @@ Tipos válidos `backend/internal/models/models.go:21`: `asignacion, desasignacio
 - Sección `📦 Historial Movimientos` lista con origen→destino, form manual.
 
 ### Usabilidad
-- Ejemplo: SSD de `GGM-COM-014` falla → se extrae (`retiro`), se instala en `DESKTOP-35RN9VH` (`instalacion`), queda trazado. Batería `N18GG65` como componente `Bateria` con health 6.3%.
+- Ejemplo: SSD de `ORG-COM-014` falla → se extrae (`retiro`), se instala en `PC-0001` (`instalacion`), queda trazado. Batería `N18GG65` como componente `Bateria` con health 6.3%.
 - Permite auditoría canibalización y reporte por `sede`.
 
 ### Tests

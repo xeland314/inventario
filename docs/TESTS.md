@@ -7,7 +7,7 @@ Helper `setupTestDB` `:memory:?_fk=1` + `InitDB` + `newRouter` con `DispositivoH
 - Estados: `TestEstadosValidos` (8 estados), `TestEstadoInvalido` (400), `TestListarFiltroEstado`, `TestActualizarEstadoInvalido`
 - Componentes: `TestCrearComponenteConParent` (verifica `GET /componentes` y `etiqueta`), `TestCrearComponenteParentInexistente` (400), `TestSelfReferenceCiclo` (ciclo A→B→A 400), `TestTrasladoGeneraMovimiento` (instalacion+traslado), `TestRetiroGeneraMovimiento`
 - Movimientos POST: `TestCrearMovimientoTraslado` (actualiza parent), `TestCrearMovimientoInvalido` (400)
-- Filtros: `TestFiltroSedeYComponente` (`sede=Icon`, `solo_componentes`)
+- Filtros: `TestFiltroSedeYComponente` (`sede=Sede%20B`, `solo_componentes`)
 - Migración: `TestMigracionNoPierdeDatos`, `TestEtiquetasMigracionPreserva`
 - Etiquetas: `TestEtiquetasGenerarV7YV4` (5+5, lista 10), `TestEtiquetasGenerarInvalido` (cantidad 0, version 9), `TestEtiquetaAsociarYDesasociar` (GET dispositivo incluye etiqueta, scan, desasociar → nil), `TestEtiquetaAsociarConflictos` (409 ya asignada / dispositivo con etiqueta), `TestEtiquetaImpresoYAnulado` (disponible→impreso→anulado)
 

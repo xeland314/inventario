@@ -48,7 +48,7 @@ No `FOREIGN KEY` estricta a `dispositivos(id)` porque auditoría debe sobrevivir
 
 Integración mínima para este plan:
 - `DispositivoHandler.Crear` → `crear` con `campo=NULL` + logs de `codigo_activo`, `estado`, `sede`
-- `DispositivoHandler.Actualizar` → por cada campo enviado y distinto al `current`, `actualizar` con `campo`, `anterior`, `nuevo` (ej. `estado: activo→averiado`, `sede: Matriz→Icon`, `parent_id`)
+- `DispositivoHandler.Actualizar` → por cada campo enviado y distinto al `current`, `actualizar` con `campo`, `anterior`, `nuevo` (ej. `estado: activo→averiado`, `sede: Sede A→Sede B`, `parent_id`)
 - `DarDeBaja` → `baja` campo `estado` + `motivo_baja`
 - `Eliminar` → `eliminar`
 - `MovimientoHandler.Crear` → `traslado`/`instalacion` etc en entidad `movimiento` y `dispositivo`

@@ -156,10 +156,10 @@ func TestCrearComponenteConParent(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
 	r := newRouter(db)
-	parentID := createDispositivo(t, r, map[string]interface{}{"codigo_activo": "PARENT-001", "numero_serie": "SN-P", "tipo": "Desktop", "marca": "Intel", "modelo": "i5", "ubicacion": "Matriz", "sede": "Matriz"})
+	parentID := createDispositivo(t, r, map[string]interface{}{"codigo_activo": "PARENT-001", "numero_serie": "SN-P", "tipo": "Desktop", "marca": "Intel", "modelo": "i5", "ubicacion": "Sede A", "sede": "Sede A"})
 	childID := createDispositivo(t, r, map[string]interface{}{
 		"codigo_activo": "FAN-001", "numero_serie": "SN-FAN", "tipo": "Otro", "marca": "Generico", "modelo": "Ventilador 120mm",
-		"parent_id": parentID, "tipo_componente": "Ventilador", "sede": "Matriz",
+		"parent_id": parentID, "tipo_componente": "Ventilador", "sede": "Sede A",
 	})
 	// verificar que padre lista componentes
 	req := httptest.NewRequest("GET", "/api/dispositivos/"+parentID+"/componentes", nil)
@@ -373,9 +373,9 @@ func TestFiltroSedeYComponente(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
 	r := newRouter(db)
-	createDispositivo(t, r, map[string]interface{}{"codigo_activo": "S1", "numero_serie": "SN-S1", "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": "Matriz"})
-	createDispositivo(t, r, map[string]interface{}{"codigo_activo": "S2", "numero_serie": "SN-S2", "tipo": "Laptop", "marca": "Dell", "modelo": "M2", "sede": "Icon"})
-	req := httptest.NewRequest("GET", "/api/dispositivos?sede=Icon", nil)
+	createDispositivo(t, r, map[string]interface{}{"codigo_activo": "S1", "numero_serie": "SN-S1", "tipo": "Laptop", "marca": "Dell", "modelo": "M1", "sede": "Sede A"})
+	createDispositivo(t, r, map[string]interface{}{"codigo_activo": "S2", "numero_serie": "SN-S2", "tipo": "Laptop", "marca": "Dell", "modelo": "M2", "sede": "Sede B"})
+	req := httptest.NewRequest("GET", "/api/dispositivos?sede=Sede%20B", nil)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	var resp map[string]interface{}
@@ -409,7 +409,7 @@ func TestMigracionNoPierdeDatos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.Exec(`INSERT INTO dispositivos (id, codigo_activo, numero_serie, tipo, marca, modelo, estado, ubicacion, fecha_compra, creado_en) VALUES ('id-old','OLD-001','SN-OLD','Desktop','HP','M1','activo','Matriz','2026-01-01', datetime('now'))`)
+	_, err = db.Exec(`INSERT INTO dispositivos (id, codigo_activo, numero_serie, tipo, marca, modelo, estado, ubicacion, fecha_compra, creado_en) VALUES ('id-old','OLD-001','SN-OLD','Desktop','HP','M1','activo','Sede A','2026-01-01', datetime('now'))`)
 	if err != nil {
 		t.Fatal(err)
 	}

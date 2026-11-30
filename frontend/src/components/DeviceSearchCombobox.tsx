@@ -19,7 +19,7 @@ interface Props {
   required?: boolean;
 }
 
-export default function DeviceSearchCombobox({ value, onChange, placeholder = 'Buscar compu, disco, GGM-... o pegar UUID', label, required }: Props): React.JSX.Element {
+export default function DeviceSearchCombobox({ value, onChange, placeholder = 'Buscar compu, disco, ORG-... o pegar UUID', label, required }: Props): React.JSX.Element {
   const [query, setQuery] = useState<string>(value || '');
   const [open, setOpen] = useState<boolean>(false);
   const [results, setResults] = useState<Dispositivo[]>([]);
@@ -155,7 +155,7 @@ export default function DeviceSearchCombobox({ value, onChange, placeholder = 'B
               </button>
             ))}
           <div className="p-2 bg-slate-50 border-t text-[11px] text-slate-400 text-center">
-            Escribe “compu”, “disco”, “GGM” o pega el UUID. Funciona también con ID completo.
+            Escribe “compu”, “disco”, “ORG” o pega el UUID. Funciona también con ID completo.
           </div>
         </div>
       )}

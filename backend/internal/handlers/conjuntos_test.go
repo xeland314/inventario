@@ -69,7 +69,7 @@ func TestConjuntoCrearListarBajo(t *testing.T) {
 	out := crearConjunto(t, r, tok, map[string]interface{}{
 		"nombre": "Tornillos M3x10 acero inox", "categoria": "tornillos",
 		"unidad": "pieza", "cantidad_actual": 500, "cantidad_minima": 50,
-		"ubicacion": "Caja organizadora A, cajón 3", "sede": "Matriz",
+		"ubicacion": "Caja organizadora A, cajón 3", "sede": "Sede A",
 	})
 	cid := out["id"].(string)
 	if out["codigo"].(string)[:3] != "CJ-" {

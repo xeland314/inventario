@@ -74,7 +74,7 @@ func TestScannerRecordScanAndHistory(t *testing.T) {
 	// 1. Insertar un dispositivo de prueba
 	_, err := db.Exec(`
 		INSERT INTO dispositivos (id, codigo_activo, numero_serie, tipo, marca, modelo, estado, sede, proveedor, ubicacion, fecha_compra, creado_en)
-		VALUES ('disp-test-1', 'GGM-LAP-099', 'SN-TEST-888', 'Laptop', 'Lenovo', 'ThinkPad T14', 'activo', 'Matriz', 'Lenovo Oficial', 'Piso 2', '2026-01-01', '2026-11-04 10:00:00')
+		VALUES ('disp-test-1', 'ORG-LAP-099', 'SN-TEST-888', 'Laptop', 'Lenovo', 'ThinkPad T14', 'activo', 'Sede A', 'Proveedor Ejemplo', 'Piso 2', '2026-01-01', '2026-11-04 10:00:00')
 	`)
 	if err != nil {
 		t.Fatalf("error insertando dispositivo: %v", err)
@@ -82,7 +82,7 @@ func TestScannerRecordScanAndHistory(t *testing.T) {
 
 	// 2. Escanear por codigo_activo
 	body, _ := json.Marshal(map[string]interface{}{
-		"code":        "GGM-LAP-099",
+		"code":        "ORG-LAP-099",
 		"duration_ms": 28.5,
 		"source":      "usb_scanner_wedge",
 	})
@@ -124,7 +124,7 @@ func TestScannerRecordScanAndHistory(t *testing.T) {
 	if len(list) != 1 {
 		t.Fatalf("esperado 1 escaneo en historial, obtenido %d", len(list))
 	}
-	if list[0].Code != "GGM-LAP-099" {
+	if list[0].Code != "ORG-LAP-099" {
 		t.Errorf("codigo incorrecto: %s", list[0].Code)
 	}
 
@@ -181,7 +181,7 @@ func TestScannerLookupConjuntoAndDemo(t *testing.T) {
 		t.Errorf("nombre incorrecto: %v", lResp.MatchedEntity["nombre"])
 	}
 
-	// Lookup de producto demo de escaner_codigo_barras (Coca-Cola 7501031311309)
+	// Lookup de producto demo de escaner_codigo_barras (Refresco 7501031311309)
 	reqDemo := httptest.NewRequest("GET", "/api/scanner/lookup/7501031311309", nil)
 	wDemo := httptest.NewRecorder()
 	r.ServeHTTP(wDemo, reqDemo)
@@ -193,8 +193,8 @@ func TestScannerLookupConjuntoAndDemo(t *testing.T) {
 	if err := json.Unmarshal(wDemo.Body.Bytes(), &dResp); err != nil {
 		t.Fatalf("error parseando demo: %v", err)
 	}
-	if dResp.Product == nil || dResp.Product.Name != "Refresco Coca-Cola 600ml" {
-		t.Errorf("esperado producto demo Coca-Cola, obtenido: %+v", dResp.Product)
+	if dResp.Product == nil || dResp.Product.Name != "Refresco 600ml" {
+		t.Errorf("esperado producto demo Refresco, obtenido: %+v", dResp.Product)
 	}
 }
 

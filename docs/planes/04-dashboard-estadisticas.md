@@ -21,13 +21,13 @@ Respuesta ejemplo:
 ```json
 {
   "conteo_estado": {"activo":12,"averiado":2},
-  "conteo_sede": {"Matriz":10,"Icon":4},
+  "conteo_sede": {"Sede A":10,"Sede B":4},
   "conteo_tipo": {"Laptop":5,"UPS":2},
   "valor_total": 45200.5,
-  "valor_por_sede": {"Matriz": 32000},
+  "valor_por_sede": {"Sede A": 32000},
   "costo_por_mes": [{"mes":"2026-01","costo":120},{"mes":"2026-02","costo":300}],
   "costo_por_tipo": {"Laptop":400},
-  "costo_por_dispositivo": [{"dispositivo_id":"...","codigo_activo":"GGM-LAP-01","costo":500}],
+  "costo_por_dispositivo": [{"dispositivo_id":"...","codigo_activo":"ORG-LAP-01","costo":500}],
   "top_costosos": [...5],
   "antiguedad_promedio_dias": 420,
   "candidatos_obsolescencia": [{"id":"...","codigo_activo":"...","dias":1825}],
@@ -59,7 +59,7 @@ Sin tablas nuevas.
 
 Archivo `dashboard_test.go`:
 
-- `TestDashboardResumen` — crear 2 sede Matriz/Icon con valor 100/200, 1 averiado, 1 activo → verifica conteos y valor_total 300.
+- `TestDashboardResumen` — crear 2 sedes (Sede A/Sede B) con valor 100/200, 1 averiado, 1 activo → verifica conteos y valor_total 300.
 - `TestDashboardCostoPorMes` — crear mantenimientos con fecha_hora `2026-01-15` costo 100 y `2026-02-10` costo 200 → `costo_por_mes` 2 entries.
 - `TestDashboardTiempoMedioReparacion` — crear dispositivo, cambiar estado `activo→en_reparacion` (audita), esperar 1s, cambiar `en_reparacion→activo` → MTTR >0 horas.
 - `TestDashboardFrecuenciaFallas` — 2 fallas Dell vs 1 HP → verifica orden.

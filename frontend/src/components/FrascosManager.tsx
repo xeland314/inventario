@@ -249,7 +249,7 @@ export default function FrascosManager(): React.JSX.Element {
             </div>
             <input name="cantidad_actual" type="number" required defaultValue={1} placeholder="Stock unidades *" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             <input name="cantidad_minima" type="number" defaultValue={2} placeholder="Mínimo alerta" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
-            <input name="sede" placeholder="Sede (Matriz, Icon...)" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            <input name="sede" placeholder="Sede (Sede A, Sede B...)" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             <input name="ubicacion" placeholder="Ubicación (Bodega...)" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             <input name="proveedor" placeholder="Proveedor" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             <input name="lote" placeholder="Lote" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />

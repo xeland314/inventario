@@ -94,7 +94,7 @@ export default function EtiquetasManager(): React.JSX.Element {
     window.print();
   };
 
-  // PDF con pdf-lib + qrcode (mismo stack que xeland314.github.io MapMaker.tsx:1156)
+  // PDF con pdf-lib + qrcode
   // A4 595x842pt, margen 1cm = 28.35pt, cards cuadradas sin gap, QR solo negro
   const handleGenerarPDF = async (): Promise<void> => {
     if (!etiquetas.length) return alert('No hay etiquetas para exportar');
@@ -282,7 +282,7 @@ export default function EtiquetasManager(): React.JSX.Element {
         <form onSubmit={handleAsociar} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input value={asociarId} onChange={(e) => setAsociarId(e.target.value)} placeholder="UUID etiqueta (escaneado)" className="border border-slate-200 rounded-xl px-3 py-3 min-h-[44px] text-sm font-mono focus:border-sky-500 focus:outline-none" />
           {objetivo === 'dispositivo' ? (
-            <DeviceSearchCombobox value={dispositivoId} onChange={(id) => setDispositivoId(id)} placeholder="Buscar compu, disco, GGM-... o pegar UUID" label="" />
+            <DeviceSearchCombobox value={dispositivoId} onChange={(id) => setDispositivoId(id)} placeholder="Buscar compu, disco, ORG-... o pegar UUID" label="" />
           ) : (
             <ConjuntoSearchCombobox value={conjuntoId} onChange={(id) => setConjuntoId(id)} placeholder="Buscar tornillos, CJ-... o pegar UUID" label="" />
           )}
@@ -292,7 +292,7 @@ export default function EtiquetasManager(): React.JSX.Element {
         </form>
         <p className="text-xs text-slate-400 mt-2">
           {objetivo === 'dispositivo'
-            ? 'Busca escribiendo “compu”, “disco”, “GGM-COM” o pega el UUID. También funciona con ID completo.'
+            ? 'Busca escribiendo “compu”, “disco”, “ORG-COM” o pega el UUID. También funciona con ID completo.'
             : 'Busca escribiendo “tornillos”, “CJ-” o pega el UUID. La etiqueta se pega en la caja física: al escanearla verás el stock del conjunto.'}
         </p>
       </div>

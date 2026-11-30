@@ -17,7 +17,7 @@ var SampleProducts = []SampleProduct{
 	{
 		Code:        "7501031311309",
 		Format:      "ean13",
-		Name:        "Refresco Coca-Cola 600ml",
+		Name:        "Refresco 600ml",
 		Category:    "Bebidas",
 		Price:       18.50,
 		Stock:       45,
@@ -27,7 +27,7 @@ var SampleProducts = []SampleProduct{
 	{
 		Code:        "7501000111203",
 		Format:      "ean13",
-		Name:        "Pan Blanco de Caja Bimbo Grande",
+		Name:        "Pan blanco grande",
 		Category:    "Panadería",
 		Price:       42.00,
 		Stock:       28,
@@ -37,7 +37,7 @@ var SampleProducts = []SampleProduct{
 	{
 		Code:        "7501008045612",
 		Format:      "ean13",
-		Name:        "Leche Entera Alpura 1 Litro",
+		Name:        "Leche entera 1L",
 		Category:    "Lácteos",
 		Price:       26.50,
 		Stock:       60,
@@ -47,7 +47,7 @@ var SampleProducts = []SampleProduct{
 	{
 		Code:        "9780132350884",
 		Format:      "ean13",
-		Name:        "Libro: Clean Code (Robert C. Martin)",
+		Name:        "Libro de programación",
 		Category:    "Libros",
 		Price:       550.00,
 		Stock:       12,
@@ -57,7 +57,7 @@ var SampleProducts = []SampleProduct{
 	{
 		Code:        "012345678905",
 		Format:      "upca",
-		Name:        "Cereal Cheerios Avena 500g",
+		Name:        "Cereal de avena 500g",
 		Category:    "Despensa",
 		Price:       65.00,
 		Stock:       30,
@@ -67,7 +67,7 @@ var SampleProducts = []SampleProduct{
 	{
 		Code:        "049000000443",
 		Format:      "upca",
-		Name:        "Bebida Sprite Lima-Limón 355ml",
+		Name:        "Refresco lima-limón 355ml",
 		Category:    "Bebidas",
 		Price:       16.00,
 		Stock:       52,
@@ -77,7 +77,7 @@ var SampleProducts = []SampleProduct{
 	{
 		Code:        "SKU-LAPTOP-M3",
 		Format:      "code128",
-		Name:        "Laptop ThinkPad Ultra 16 Pulgadas",
+		Name:        "Laptop 16 pulgadas",
 		Category:    "Electrónica",
 		Price:       18499.00,
 		Stock:       8,
@@ -95,9 +95,9 @@ var SampleProducts = []SampleProduct{
 		BadgeColor:  "indigo",
 	},
 	{
-		Code:        "PKG-FEDEX-98214",
+		Code:        "PKG-ENVIO-0001",
 		Format:      "code128",
-		Name:        "Paquete Despacho Prioritario FedEx",
+		Name:        "Paquete de envío prioritario",
 		Category:    "Logística",
 		Price:       240.00,
 		Stock:       1,
@@ -127,7 +127,7 @@ var SampleProducts = []SampleProduct{
 	{
 		Code:        "96385074",
 		Format:      "ean8",
-		Name:        "Chicles Trident Menta 18s",
+		Name:        "Chicles de menta",
 		Category:    "Golosinas",
 		Price:       14.00,
 		Stock:       95,
@@ -161,7 +161,7 @@ var SampleProducts = []SampleProduct{
 		Category:    "Digital 2D",
 		Price:       1250.00,
 		Stock:       1,
-		Description: "Matriz QR con datos estructurados para lectura industrial.",
+		Description: "Código QR con datos estructurados para lectura industrial.",
 		BadgeColor:  "violet",
 	},
 }

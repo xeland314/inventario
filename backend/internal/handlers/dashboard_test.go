@@ -53,14 +53,14 @@ func TestDashboardResumen(t *testing.T) {
 	r := newDashboardRouter(db)
 	registerUser(t, r, "admin", "Admin123!", "tecnico", "")
 	tok := loginUser(t, r, "admin", "Admin123!")
-	// crear 2 sede Matriz/Icon con valor 100/200, 1 averiado, 1 activo
-	req1 := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "DASH-1", "numero_serie": "SN-D1", "tipo": "Laptop", "marca": "Dell", "modelo": "XPS", "estado": "activo", "sede": "Matriz", "valor_compra": 100, "ubicacion": "A1", "proveedor": "P", "fecha_compra": "2023-01-01"})
+	// crear 2 sede Sede A/Sede B con valor 100/200, 1 averiado, 1 activo
+	req1 := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "DASH-1", "numero_serie": "SN-D1", "tipo": "Laptop", "marca": "Dell", "modelo": "XPS", "estado": "activo", "sede": "Sede A", "valor_compra": 100, "ubicacion": "A1", "proveedor": "P", "fecha_compra": "2023-01-01"})
 	w1 := httptest.NewRecorder()
 	r.ServeHTTP(w1, req1)
 	if w1.Code != 201 {
 		t.Fatalf("create D1 %d %s", w1.Code, w1.Body.String())
 	}
-	req2 := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "DASH-2", "numero_serie": "SN-D2", "tipo": "UPS", "marca": "APC", "modelo": "M1", "estado": "averiado", "sede": "Icon", "valor_compra": 200, "ubicacion": "B1", "proveedor": "P", "fecha_compra": "2022-01-01"})
+	req2 := authReq("POST", "/api/dispositivos", tok, map[string]interface{}{"codigo_activo": "DASH-2", "numero_serie": "SN-D2", "tipo": "UPS", "marca": "APC", "modelo": "M1", "estado": "averiado", "sede": "Sede B", "valor_compra": 200, "ubicacion": "B1", "proveedor": "P", "fecha_compra": "2022-01-01"})
 	w2 := httptest.NewRecorder()
 	r.ServeHTTP(w2, req2)
 	// dashboard
@@ -77,14 +77,14 @@ func TestDashboardResumen(t *testing.T) {
 		t.Fatalf("conteo_estado mismatch %v", conteoEstado)
 	}
 	conteoSede := resp["conteo_sede"].(map[string]interface{})
-	if int(conteoSede["Matriz"].(float64)) != 1 || int(conteoSede["Icon"].(float64)) != 1 {
+	if int(conteoSede["Sede A"].(float64)) != 1 || int(conteoSede["Sede B"].(float64)) != 1 {
 		t.Fatalf("conteo_sede %v", conteoSede)
 	}
 	if resp["valor_total"].(float64) != 300 {
 		t.Fatalf("valor_total expected 300 got %v", resp["valor_total"])
 	}
 	valorSede := resp["valor_por_sede"].(map[string]interface{})
-	if valorSede["Matriz"].(float64) != 100 || valorSede["Icon"].(float64) != 200 {
+	if valorSede["Sede A"].(float64) != 100 || valorSede["Sede B"].(float64) != 200 {
 		t.Fatalf("valor_por_sede %v", valorSede)
 	}
 }

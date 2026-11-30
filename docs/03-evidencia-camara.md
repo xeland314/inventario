@@ -1,7 +1,7 @@
 # 03 — Evidencia con cámara en tiempo real
 
 ## Problema
-- Solo `input file` para subir fotos; en campo (aula híbrida, matriz) es más rápido fotografiar daño de plug RJ45 o SSD.
+- Solo `input file` para subir fotos; en campo (aula híbrida, sede A) es más rápido fotografiar daño de plug RJ45 o SSD.
 
 ## Solución
 ### Frontend `frontend/src/components/EncryptedGallery.jsx:43`
@@ -15,7 +15,7 @@
 Sin cambios: `Upload` recibe `multipart fotos`, `crypto.EncryptAESGCM` con `ENCRYPTION_KEY` 32B, guarda `.enc` en `encrypted_storage/`, metadata en `fotos_evidencia`. `ServirRaw` descifra en RAM.
 
 ### Usabilidad
-- En detalle de `GGM-COM-025` (Ethernet), técnico abre galería → `Tomar foto` → captura plug dañado → se cifra y aparece en galería sin salir de página.
+- En detalle de `ORG-COM-025` (Ethernet), técnico abre galería → `Tomar foto` → captura plug dañado → se cifra y aparece en galería sin salir de página.
 - Fallback `capture="environment"` en input file para móviles sin `getUserMedia`.
 
 ### Requisitos
