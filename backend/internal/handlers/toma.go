@@ -161,17 +161,17 @@ func (h *TomaHandler) Obtener(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"toma":              t,
-		"esperados_count":   len(esperados),
-		"escaneados_count":  escaneadosCount,
-		"correctos_count":   totalCorrectos,
-		"faltantes_count":   totalFaltantes,
-		"sobrantes_count":   totalSobrantes,
-		"faltantes":         faltantes,
-		"sobrantes":         sobrantes,
-		"correctos":         correctos,
+		"toma":                 t,
+		"esperados_count":      len(esperados),
+		"escaneados_count":     escaneadosCount,
+		"correctos_count":      totalCorrectos,
+		"faltantes_count":      totalFaltantes,
+		"sobrantes_count":      totalSobrantes,
+		"faltantes":            faltantes,
+		"sobrantes":            sobrantes,
+		"correctos":            correctos,
 		"escaneados_huerfanos": escaneadosHuérfanos,
-		"total_esperados":   len(esperados),
+		"total_esperados":      len(esperados),
 	})
 }
 

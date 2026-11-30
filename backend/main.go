@@ -1,12 +1,15 @@
 package main
 
 import (
+	"crypto/rand"
 	"database/sql"
 	"log"
+	"math/big"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -27,6 +30,67 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
+// claveInsegura es la clave pública antigua por defecto; nunca debe usarse en producción.
+const claveInsegura = "0123456789abcdef0123456789abcdef"
+
+// generarPassword devuelve una contraseña aleatoria (crypto/rand) de n caracteres.
+func generarPassword(n int) (string, error) {
+	const alfabeto = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	out := make([]byte, n)
+	for i := range out {
+		idx, err := rand.Int(rand.Reader, big.NewInt(int64(len(alfabeto))))
+		if err != nil {
+			return "", err
+		}
+		out[i] = alfabeto[idx.Int64()]
+	}
+	return string(out), nil
+}
+
+// securityHeaders añade cabeceras de seguridad básicas a todas las respuestas.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// limitBody limita el tamaño del cuerpo: 40MB multipart, 2MB el resto.
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil && r.Body != http.NoBody {
+			max := int64(2 << 20)
+			if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+				max = 40 << 20
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, max)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// safeUploads sirve ./uploads como descarga, sin listado de directorios y sin ejecutar contenido.
+func safeUploads(dir string) http.Handler {
+	fs := http.StripPrefix("/uploads/", http.FileServer(http.Dir(dir)))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		rel := strings.TrimPrefix(r.URL.Path, "/uploads/")
+		if st, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err == nil && st.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Disposition", "attachment")
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+		fs.ServeHTTP(w, r)
+	})
+}
+
 func seedDefaultAdmin(db *sql.DB) {
 	var cnt int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM usuarios`).Scan(&cnt); err != nil {
@@ -36,7 +100,17 @@ func seedDefaultAdmin(db *sql.DB) {
 	if cnt > 0 {
 		return
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte("Admin123!"), bcrypt.DefaultCost)
+	password := os.Getenv("ADMIN_PASSWORD")
+	generada := false
+	if password == "" {
+		p, err := generarPassword(20)
+		if err != nil {
+			log.Printf("WARN seed password: %v", err)
+			return
+		}
+		password, generada = p, true
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		log.Printf("WARN seed hash: %v", err)
 		return
@@ -47,7 +121,11 @@ func seedDefaultAdmin(db *sql.DB) {
 		log.Printf("WARN seed insert: %v", err)
 		return
 	}
-	log.Printf("✓ Usuario admin creado (username: admin password: Admin123! rol: tecnico)")
+	if generada {
+		log.Printf("✓ Usuario admin creado (username: admin, rol: tecnico). Contraseña generada (se muestra UNA sola vez, cámbiala): %s", password)
+	} else {
+		log.Printf("✓ Usuario admin creado (username: admin, rol: tecnico) con la contraseña de ADMIN_PASSWORD")
+	}
 }
 
 func main() {
@@ -79,8 +157,16 @@ func main() {
 			storageFolder = "./encrypted_storage"
 		}
 	}
-	encryptionKey := getEnv("ENCRYPTION_KEY", "0123456789abcdef0123456789abcdef") // 32 bytes
-	port := getEnv("PORT", "8080")
+	encryptionKey := os.Getenv("ENCRYPTION_KEY")
+	if encryptionKey == "" || encryptionKey == claveInsegura {
+		if os.Getenv("INVENTARIO_DEV") == "1" {
+			log.Printf("⚠⚠⚠ INVENTARIO_DEV=1: usando clave de cifrado INSEGURA por defecto. NO usar en producción ⚠⚠⚠")
+			encryptionKey = claveInsegura
+		} else {
+			log.Fatal("ENCRYPTION_KEY no está definida o es la clave pública por defecto. Define una clave aleatoria de 32 caracteres (openssl rand -hex 16), o usa INVENTARIO_DEV=1 solo en desarrollo.")
+		}
+	}
+	port := getEnv("PORT", "8099")
 
 	if len(encryptionKey) != 32 {
 		log.Fatalf("ENCRYPTION_KEY debe tener 32 bytes, tiene %d", len(encryptionKey))
@@ -121,7 +207,7 @@ func main() {
 		MasterKey:     []byte(encryptionKey),
 		StorageFolder: storageFolder,
 		VLMURL:        getEnv("VLM_URL", ""),
-		VLMModel:     getEnv("VLM_MODEL", ""),
+		VLMModel:      getEnv("VLM_MODEL", ""),
 		VLMType:       getEnv("VLM_TYPE", "ollama"),
 	}
 
@@ -135,6 +221,8 @@ func main() {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.RequestID)
+	r.Use(securityHeaders)
+	r.Use(limitBody)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -174,8 +262,13 @@ func main() {
 			// Auth propias
 			r.Get("/auth/me", authHandler.Me)
 			r.Post("/auth/logout", authHandler.Logout)
-			r.Get("/usuarios", authHandler.ListarUsuarios)
-			r.Delete("/usuarios/{id}", authHandler.EliminarUsuario)
+			r.Group(func(r chi.Router) {
+				r.Use(handlers.RequireRole("tecnico"))
+				r.Get("/usuarios", authHandler.ListarUsuarios)
+				r.Delete("/usuarios/{id}", authHandler.EliminarUsuario)
+				r.Delete("/scanner/scans", scannerHandler.ClearScans)
+				r.Delete("/scans", scannerHandler.ClearScans)
+			})
 
 			// Reportes — lector puede crear y cancelar propio
 			r.Get("/reportes", reporteHandler.Listar)
@@ -270,8 +363,6 @@ func main() {
 			r.Post("/scan", scannerHandler.RecordScan)
 			r.Get("/scanner/scans", scannerHandler.ListScans)
 			r.Get("/scans", scannerHandler.ListScans)
-			r.Delete("/scanner/scans", scannerHandler.ClearScans)
-			r.Delete("/scans", scannerHandler.ClearScans)
 			r.Get("/scanner/catalog", scannerHandler.Catalog)
 			r.Get("/catalog", scannerHandler.Catalog)
 			r.Get("/scanner/lookup/{code}", scannerHandler.Lookup)
@@ -333,7 +424,7 @@ func main() {
 	})
 
 	// Servir PDFs (solo lectura, sin cifrado) — requiere auth? público para PDF reportes, dejamos público
-	r.Handle("/uploads/*", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))
+	r.Handle("/uploads/*", safeUploads("./uploads"))
 
 	// --- Frontend estático servido por Go ---
 	candidates := []string{
@@ -407,7 +498,15 @@ func main() {
 	}
 	log.Printf("  API: http://localhost:%s/api/dispositivos", port)
 
-	if err := http.ListenAndServe(":"+port, r); err != nil {
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      120 * time.Second, // el WebSocket hace hijack y no se ve afectado
+		IdleTimeout:       120 * time.Second,
+	}
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
 }

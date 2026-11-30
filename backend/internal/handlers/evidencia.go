@@ -29,6 +29,14 @@ func (h *EvidenciaHandler) resolvePath(stored string) string {
 	return filepath.Join(h.StorageFolder, filepath.Base(cleaned))
 }
 
+// allowedImageMIME lista los tipos de imagen aceptados en la subida.
+var allowedImageMIME = map[string]bool{
+	"image/jpeg": true,
+	"image/png":  true,
+	"image/webp": true,
+	"image/gif":  true,
+}
+
 func (h *EvidenciaHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		http.Error(w, "Archivos demasiado grandes (max 32MB): "+err.Error(), http.StatusBadRequest)
@@ -64,6 +72,13 @@ func (h *EvidenciaHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		plainBytes, _ := io.ReadAll(f)
 		f.Close()
 
+		// Solo imágenes; el tipo se detecta por contenido, no por el header del cliente.
+		mimeType := http.DetectContentType(plainBytes)
+		if !allowedImageMIME[mimeType] {
+			http.Error(w, "Tipo de archivo no permitido (solo JPEG, PNG, WebP o GIF)", http.StatusUnsupportedMediaType)
+			return
+		}
+
 		encryptedBytes, err := crypto.EncryptAESGCM(plainBytes, h.MasterKey)
 		if err != nil {
 			http.Error(w, "Error al cifrar imagen: "+err.Error(), http.StatusInternalServerError)
@@ -77,10 +92,6 @@ func (h *EvidenciaHandler) Upload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		mimeType := fileHeader.Header.Get("Content-Type")
-		if mimeType == "" {
-			mimeType = "image/jpeg"
-		}
 		cargadoEn := time.Now().Format(time.RFC3339)
 		_, err = h.DB.Exec(`INSERT INTO fotos_evidencia (id, entidad_tipo, entidad_id, ruta_archivo_cifrado, nombre_original, mime_type, tamano_bytes, cargado_en)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -119,6 +130,10 @@ func (h *EvidenciaHandler) ServirRaw(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Fallo al descifrar (clave incorrecta o archivo corrupto)", http.StatusForbidden)
 		return
 	}
+	if !allowedImageMIME[mimeType] {
+		mimeType = "application/octet-stream"
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", mimeType)
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(plainBytes)))
 	w.Header().Set("Cache-Control", "private, max-age=3600")

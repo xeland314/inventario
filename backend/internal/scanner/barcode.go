@@ -3,6 +3,7 @@ package scanner
 import (
 	"bytes"
 	"fmt"
+	"html"
 	"image"
 	"image/color"
 	"image/png"
@@ -14,6 +15,26 @@ import (
 	"github.com/boombuler/barcode/ean"
 	"github.com/boombuler/barcode/qr"
 )
+
+// Límites para el endpoint público de códigos de barras.
+const (
+	MaxBarcodeCodeLen = 256
+	MinBarcodeDim     = 16
+	MaxBarcodeDim     = 1024
+)
+
+func clampDim(v, def int) int {
+	if v <= 0 {
+		return def
+	}
+	if v < MinBarcodeDim {
+		return MinBarcodeDim
+	}
+	if v > MaxBarcodeDim {
+		return MaxBarcodeDim
+	}
+	return v
+}
 
 // SupportedBarcodeFormats lista los formatos admitidos.
 var SupportedBarcodeFormats = map[string]string{
@@ -53,6 +74,9 @@ func EncodeBarcode(formatName, code string) (barcode.Barcode, error) {
 	if cleanCode == "" {
 		return nil, fmt.Errorf("el código no puede estar vacío")
 	}
+	if len(cleanCode) > MaxBarcodeCodeLen {
+		return nil, fmt.Errorf("el código excede %d caracteres", MaxBarcodeCodeLen)
+	}
 
 	switch fmtNorm {
 	case "qrcode":
@@ -86,12 +110,8 @@ func GeneratePNG(formatName, code string, width, height int) ([]byte, error) {
 		return nil, err
 	}
 
-	if width <= 0 {
-		width = 360
-	}
-	if height <= 0 {
-		height = 120
-	}
+	width = clampDim(width, 360)
+	height = clampDim(height, 120)
 	if NormalizeFormat(formatName) == "qrcode" {
 		if height < width {
 			height = width
@@ -151,7 +171,7 @@ func GenerateSVG(formatName, code string) (string, error) {
 
 	textElem := ""
 	if !is2D {
-		textElem = fmt.Sprintf(`<text x="%d" y="%d" text-anchor="middle" font-family="monospace, monospace" font-size="12" fill="#0f172a">%s</text>`, w/2, h+14, code)
+		textElem = fmt.Sprintf(`<text x="%d" y="%d" text-anchor="middle" font-family="monospace, monospace" font-size="12" fill="#0f172a">%s</text>`, w/2, h+14, html.EscapeString(strings.TrimSpace(code)))
 	}
 
 	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" style="background:#ffffff; max-width:100%%; height:auto;">

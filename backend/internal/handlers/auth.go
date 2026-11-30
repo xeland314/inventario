@@ -315,6 +315,28 @@ func (h *AuthHandler) EliminarUsuario(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no puedes borrar tu propia cuenta", http.StatusBadRequest)
 		return
 	}
+	var username, rol string
+	var activo int
+	if err := h.DB.QueryRow(`SELECT username, rol, activo FROM usuarios WHERE id = ?`, id).Scan(&username, &rol, &activo); err != nil {
+		if err == sql.ErrNoRows {
+			http.Error(w, "usuario no encontrado", http.StatusNotFound)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// Nunca dejar el sistema sin técnicos activos.
+	if rol == "tecnico" && activo == 1 {
+		var otros int
+		if err := h.DB.QueryRow(`SELECT COUNT(*) FROM usuarios WHERE rol = 'tecnico' AND activo = 1 AND id <> ?`, id).Scan(&otros); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if otros == 0 {
+			http.Error(w, "no se puede eliminar al último técnico activo", http.StatusConflict)
+			return
+		}
+	}
 	res, err := h.DB.Exec(`DELETE FROM usuarios WHERE id = ?`, id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -325,6 +347,7 @@ func (h *AuthHandler) EliminarUsuario(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "usuario no encontrado", http.StatusNotFound)
 		return
 	}
+	RegistrarAuditoria(h.DB, r, "usuario", id, "eliminar", "username", username, "")
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"message": "usuario eliminado"})
 }

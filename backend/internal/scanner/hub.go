@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"database/sql"
+	"errors"
 	"log"
 	"strings"
 	"sync"
@@ -24,10 +25,37 @@ type ScanRecord struct {
 	Product       *SampleProduct `json:"product,omitempty"`
 }
 
+// MaxScanCodeLen es la longitud máxima (en bytes) aceptada para un código escaneado.
+const MaxScanCodeLen = 256
+
+// wsWriteTimeout limita cada escritura a un cliente WebSocket.
+const wsWriteTimeout = 10 * time.Second
+
+// dedupWindowMs es la ventana de deduplicación; las entradas más viejas que
+// dedupRetainMs se podan del mapa para que no crezca sin límite.
+const (
+	dedupWindowMs = 400
+	dedupRetainMs = 2000
+)
+
+// wsClient serializa las escrituras sobre una conexión (gorilla no admite
+// escritores concurrentes).
+type wsClient struct {
+	conn *websocket.Conn
+	mu   sync.Mutex
+}
+
+func (c *wsClient) writeJSON(v interface{}) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_ = c.conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
+	return c.conn.WriteJSON(v)
+}
+
 // Hub administra conexiones WebSocket y el historial de escaneos en memoria.
 type Hub struct {
 	mu            sync.RWMutex
-	clients       map[*websocket.Conn]bool
+	clients       map[*websocket.Conn]*wsClient
 	scanHistory   []ScanRecord
 	lastScanDedup map[string]int64
 	evdevListener *EvdevListener
@@ -37,7 +65,7 @@ type Hub struct {
 // NewHub crea una nueva instancia del Hub.
 func NewHub(db *sql.DB) *Hub {
 	h := &Hub{
-		clients:       make(map[*websocket.Conn]bool),
+		clients:       make(map[*websocket.Conn]*wsClient),
 		scanHistory:   make([]ScanRecord, 0, 100),
 		lastScanDedup: make(map[string]int64),
 		db:            db,
@@ -62,7 +90,7 @@ func (h *Hub) Close() {
 	for conn := range h.clients {
 		conn.Close()
 	}
-	h.clients = make(map[*websocket.Conn]bool)
+	h.clients = make(map[*websocket.Conn]*wsClient)
 }
 
 // EvdevActive indica si el listener de hardware está corriendo.
@@ -75,17 +103,36 @@ func (h *Hub) EvdevActive() bool {
 
 // RegisterClient añade una nueva conexión WebSocket.
 func (h *Hub) RegisterClient(conn *websocket.Conn) {
+	c := &wsClient{conn: conn}
 	h.mu.Lock()
-	h.clients[conn] = true
+	h.clients[conn] = c
 	h.mu.Unlock()
 
 	// Enviar estado inicial
 	info := GetScannerInfo(h.EvdevActive())
-	_ = conn.WriteJSON(map[string]interface{}{
+	if err := c.writeJSON(map[string]interface{}{
 		"type":   "init",
 		"device": info,
 		"scans":  h.GetHistoryLimit(15),
-	})
+	}); err != nil {
+		h.UnregisterClient(conn)
+	}
+}
+
+// WriteJSON escribe un mensaje a una conexión registrada, serializado con el
+// resto de escrituras (broadcast, init). Si falla, desregistra al cliente.
+func (h *Hub) WriteJSON(conn *websocket.Conn, v interface{}) error {
+	h.mu.RLock()
+	c := h.clients[conn]
+	h.mu.RUnlock()
+	if c == nil {
+		return errors.New("cliente no registrado")
+	}
+	if err := c.writeJSON(v); err != nil {
+		h.UnregisterClient(conn)
+		return err
+	}
+	return nil
 }
 
 // UnregisterClient remueve una conexión WebSocket.
@@ -99,16 +146,16 @@ func (h *Hub) UnregisterClient(conn *websocket.Conn) {
 // Broadcast envía un mensaje a todos los clientes WebSocket activos.
 func (h *Hub) Broadcast(msg interface{}) {
 	h.mu.RLock()
-	conns := make([]*websocket.Conn, 0, len(h.clients))
-	for c := range h.clients {
-		conns = append(conns, c)
+	cs := make([]*wsClient, 0, len(h.clients))
+	for _, c := range h.clients {
+		cs = append(cs, c)
 	}
 	h.mu.RUnlock()
 
-	for _, c := range conns {
-		if err := c.WriteJSON(msg); err != nil {
+	for _, c := range cs {
+		if err := c.writeJSON(msg); err != nil {
 			log.Printf("[ws] Error enviando a cliente: %v", err)
-			h.UnregisterClient(c)
+			h.UnregisterClient(c.conn)
 		}
 	}
 }
@@ -116,7 +163,7 @@ func (h *Hub) Broadcast(msg interface{}) {
 // ProcessScan procesa, deduplica, enriquece con la base de datos y difunde el código escaneado.
 func (h *Hub) ProcessScan(code string, durationMs float64, source string) (*ScanRecord, error) {
 	cleanCode := strings.TrimSpace(code)
-	if cleanCode == "" {
+	if cleanCode == "" || len(cleanCode) > MaxScanCodeLen {
 		return nil, nil
 	}
 
@@ -124,10 +171,16 @@ func (h *Hub) ProcessScan(code string, durationMs float64, source string) (*Scan
 
 	h.mu.Lock()
 	lastTime, exists := h.lastScanDedup[cleanCode]
-	if exists && (nowMs-lastTime) < 400 {
+	if exists && (nowMs-lastTime) < dedupWindowMs {
 		h.mu.Unlock()
 		log.Printf("[scanner] Escaneo duplicado descartado (%s, %dms): %s", source, nowMs-lastTime, cleanCode)
 		return nil, nil
+	}
+	// Podar entradas fuera de la ventana para que el mapa no crezca sin límite.
+	for k, t := range h.lastScanDedup {
+		if nowMs-t > dedupRetainMs {
+			delete(h.lastScanDedup, k)
+		}
 	}
 	h.lastScanDedup[cleanCode] = nowMs
 	h.mu.Unlock()

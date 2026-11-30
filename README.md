@@ -27,7 +27,7 @@ inventory/
 │   │   │   ├── EncryptedGallery.tsx      # galería + captura getUserMedia (móvil 4:3)
 │   │   │   ├── Escaner.tsx               # html5-qrcode, BarcodeDetector, vibración (dispositivo o conjunto/caja)
 │   │   │   ├── EtiquetasManager.tsx      # pool UUID, QR negro, PDF pdf-lib 1cm, asociar a dispositivo O conjunto
-│   │   │   ├── DeviceSearchCombobox.tsx  # búsqueda q (compu/disco/GGM o UUID)
+│   │   │   ├── DeviceSearchCombobox.tsx  # búsqueda q (compu/disco/ORG o UUID)
 │   │   │   ├── ConjuntoSearchCombobox.tsx# búsqueda conjuntos (tornillos/CJ- o UUID)
 │   │   │   ├── ConjuntosManager.tsx      # cards stock por caja + QR + libro movimientos
 │   │   │   ├── ContadorIA.tsx            # conteo por imagen: OWL-ViT en navegador (transformers.js) o VLM (Ollama)
@@ -79,7 +79,7 @@ npm run build        # → frontend/dist/ (index.html, _astro/, etiquetas/, esca
 # En PowerShell quita mingw del PATH para CGO:
 $env:PATH = ($env:PATH -split ";" | Where-Object { $_ -ne "C:\msys64\mingw64\bin"}) -join ";"
 cd ../backend
-cp .env.example .env  # ENCRYPTION_KEY= 32 bytes exactos
+cp .env.example .env  # ENCRYPTION_KEY obligatoria: 32 caracteres (openssl rand -hex 16)
 go mod tidy
 go test ./... -v      # 65 tests (conjuntos + escáner)
 go run main.go        # Frontend: http://localhost:8080/  API: http://localhost:8080/api/dispositivos
@@ -87,13 +87,15 @@ go run main.go        # Frontend: http://localhost:8080/  API: http://localhost:
 go build -o inventario.exe && ./inventario.exe
 ```
 
-Health: `GET /health` — Env vars: `PORT` (8080), `DB_PATH`, `STORAGE_PATH`, `ENCRYPTION_KEY` (32B), `FRONTEND_DIST`, `VLM_URL` (ej. `http://localhost:11434`), `VLM_MODEL` (ej. `qwen2.5vl:7b`), `VLM_TYPE` (`ollama`|`openai` para llama.cpp/LM Studio). Sin `VLM_URL` el conteo IA funciona igual vía navegador (transformers.js).
+Health: `GET /health` — Env vars: `PORT` (8080), `DB_PATH`, `STORAGE_PATH`, `ENCRYPTION_KEY` (**obligatoria**, 32 caracteres; el servidor no arranca si falta o es la clave pública antigua), `ADMIN_PASSWORD` (contraseña del admin inicial; si falta se genera una aleatoria y se imprime una sola vez en el log), `INVENTARIO_DEV=1` (solo desarrollo: permite la clave insegura por defecto), `FRONTEND_DIST`, `VLM_URL` (ej. `http://localhost:11434`), `VLM_MODEL` (ej. `qwen2.5vl:7b`), `VLM_TYPE` (`ollama`|`openai` para llama.cpp/LM Studio). Sin `VLM_URL` el conteo IA funciona igual vía navegador (transformers.js).
+
+Escáner USB: la regla udev (`docker/99-symbol-barcode.rules`) usa `MODE="0660"`, `GROUP="input"`; el usuario que ejecuta el servicio debe pertenecer al grupo `input`.
 
 Migración cautelosa: `InitDB` hace `ALTER TABLE ADD COLUMN` idempotente y `CREATE TABLE IF NOT EXISTS` sin borrar 10 dispositivos; backup `*.pre-migracion.*.bak`.
 
 ## Endpoints clave
 
-- `GET /api/dispositivos?q=compu&estado=activo&sede=Matriz&limit=20` — búsqueda `LIKE` en codigo/marca/modelo/serie/tipo + filtros
+- `GET /api/dispositivos?q=compu&estado=activo&sede=Sede%20A&limit=20` — búsqueda `LIKE` en codigo/marca/modelo/serie/tipo + filtros
 - `POST /api/dispositivos` / `PUT /api/dispositivos/{id}` valida `tipo` (38) y `tipo_componente` (36), registra movimiento si cambia `parent_id`
 - `GET /api/dispositivos/{id}` incluye `componentes[]` + `etiqueta`, `GET /api/dispositivos/{id}/componentes`
 - `POST /api/etiquetas/generar {cantidad:1..500, version:4|7}` → `ids[]` (v7 time-ordered), `GET /api/etiquetas?estado=`, `POST /api/etiquetas/{id}/asociar {dispositivo_id O conjunto_id}` (exclusivos; combobox o UUID), `/desasociar`, `/impreso`, `/anular`, `GET /api/etiquetas/scan/{id}` (UUID o ET-XXXX) → `{dispositivo}` o `{conjunto}` según dónde esté el QR
@@ -108,8 +110,8 @@ Ver `docs/API.md` para curl completos.
 
 - **Estados 9** + `sede` multi-sede, filtros y badges.
 - **Tipos ampliados sin tabla** (38 tipos, 36 componentes: cables Poder/HDMI/Ethernet/USB/SATA, Patch Cord, Disco/NVMe, Regulador, UPS, Fusible, Tarjeta Red…).
-- **Componentes**: `parent_id` + `tipo_componente` (ej. ventilador en `GGM-COM-014`), historial `movimientos` auto-registro traslado/retiro/instalacion.
-- **Etiquetas**: pool UUID v4/v7 imprimible (QR solo negro, `ET-XXXXXXXX`), `4×7` cards cuadradas sin gap, borde negro 0.5pt, margen 1cm, `pdf-lib` + `qrcode` (mismo stack `xeland314.github.io`), tamaño QR ~21mm (mín 15mm, recomendado 20-25mm).
+- **Componentes**: `parent_id` + `tipo_componente` (ej. ventilador en `ORG-COM-014`), historial `movimientos` auto-registro traslado/retiro/instalacion.
+- **Etiquetas**: pool UUID v4/v7 imprimible (QR solo negro, `ET-XXXXXXXX`), `4×7` cards cuadradas sin gap, borde negro 0.5pt, margen 1cm, `pdf-lib` + `qrcode` (mismo stack que un proyecto de referencia externo), tamaño QR ~21mm (mín 15mm, recomendado 20-25mm).
 - **Escáner Symbol USB (05e0:1200) + Teclado Wedge + Cámara**:
   - Detección nativa de hardware Linux `evdev` (`/dev/input/by-id/*Symbol*`, `/dev/input/event*`) en segundo plano sin requerir foco en inputs.
   - Emulación Keyboard Wedge global con análisis de temporización de teclas (<55ms ráfaga) y supresión de envíos accidentales.

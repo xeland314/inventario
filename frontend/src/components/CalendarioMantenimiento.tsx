@@ -1,3 +1,4 @@
+import { safeHref } from '../lib/safeUrl';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, BarChart3, Calendar, FileText, RefreshCw } from 'lucide-react';
 
@@ -210,7 +211,7 @@ export default function CalendarioMantenimiento() {
                       <p className="text-sm font-bold text-slate-900 truncate">{e.title}</p>
                       <p className="text-xs text-slate-600 truncate">{e.subtitle}</p>
                       <p className="text-xs text-slate-500 mt-1 line-clamp-2">{isMant ? (mant.descripcion) : plan.descripcion}</p>
-                      {isMant && mant.url_pdf && <a href={mant.url_pdf} target="_blank" rel="noreferrer" className="text-xs text-sky-600 underline inline-flex items-center gap-1"><FileText className="w-3 h-3" /> Ver PDF</a>}
+                      {isMant && safeHref(mant.url_pdf) && <a href={safeHref(mant.url_pdf)} target="_blank" rel="noreferrer" className="text-xs text-sky-600 underline inline-flex items-center gap-1"><FileText className="w-3 h-3" /> Ver PDF</a>}
                     </div>
                     <div className="shrink-0 flex flex-col gap-1">
                       <span className={`text-[10px] font-bold px-2 py-1 rounded-full text-white text-center ${e.color}`}>{isMant ? 'MANT' : 'PLAN'}</span>

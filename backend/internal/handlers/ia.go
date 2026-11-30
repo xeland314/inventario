@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,6 +29,9 @@ type IAHandler struct {
 	VLMModel      string // ej: qwen2.5vl:7b
 	VLMType       string // "ollama" | "openai"
 }
+
+// vlmMaxBody limita las respuestas leídas del VLM (4MB).
+const vlmMaxBody = 4 << 20
 
 const iaPromptDefault = `Analiza la foto de una caja u organizador de inventario técnico. Identifica los elementos visibles (tipo, modelo, valores si se leen) y estima la cantidad de cada uno. Responde SOLO con JSON válido, sin texto adicional, con esta forma exacta: {"descripcion": "...", "cantidad_estimada": 0, "items": [{"nombre": "...", "cantidad": 0}], "confianza": "alta|media|baja"}. En cantidad_estimada usa el total estimado del elemento principal.`
 
@@ -110,17 +114,18 @@ func (h *IAHandler) Identificar(w http.ResponseWriter, r *http.Request) {
 		contenido, err = h.llamarOllama(client, prompt, b64)
 	}
 	if err != nil {
-		http.Error(w, "Error al consultar VLM local: "+err.Error(), http.StatusBadGateway)
+		log.Printf("[ia] error consultando VLM: %v", err)
+		http.Error(w, "Error al consultar el VLM local", http.StatusBadGateway)
 		return
 	}
 	// extraer JSON del texto (los VLM a veces envuelven en ```json ... ```)
 	resultado := extraerJSON(contenido)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"vlm":      true,
-		"tipo":     tipo,
-		"modelo":   h.VLMModel,
-		"foto_id":  strings.TrimSpace(req.FotoEvidenciaID),
+		"vlm":       true,
+		"tipo":      tipo,
+		"modelo":    h.VLMModel,
+		"foto_id":   strings.TrimSpace(req.FotoEvidenciaID),
 		"resultado": resultado,
 		"texto":     contenido,
 	})
@@ -143,7 +148,7 @@ func (h *IAHandler) llamarOllama(client *http.Client, prompt, b64 string) (strin
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(resp.Body)
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, vlmMaxBody))
 		return "", fmt.Errorf("ollama %d: %s", resp.StatusCode, string(b))
 	}
 	var out struct {
@@ -151,7 +156,7 @@ func (h *IAHandler) llamarOllama(client *http.Client, prompt, b64 string) (strin
 			Content string `json:"content"`
 		} `json:"message"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, vlmMaxBody)).Decode(&out); err != nil {
 		return "", err
 	}
 	return out.Message.Content, nil
@@ -179,7 +184,7 @@ func (h *IAHandler) llamarOpenAICompatible(client *http.Client, prompt, b64, mim
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(resp.Body)
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, vlmMaxBody))
 		return "", fmt.Errorf("vlm %d: %s", resp.StatusCode, string(b))
 	}
 	var out struct {
@@ -189,7 +194,7 @@ func (h *IAHandler) llamarOpenAICompatible(client *http.Client, prompt, b64, mim
 			} `json:"message"`
 		} `json:"choices"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, vlmMaxBody)).Decode(&out); err != nil {
 		return "", err
 	}
 	if len(out.Choices) == 0 {

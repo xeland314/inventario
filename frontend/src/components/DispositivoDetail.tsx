@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import EncryptedGallery from './EncryptedGallery';
 import InkLevelGauge from './InkLevelGauge';
+import { QRCodeSVG } from 'qrcode.react';
+import { safeHref } from '../lib/safeUrl';
 import Escaner from './Escaner';
 import {
   AlertTriangle,
@@ -425,7 +427,7 @@ export default function DispositivoDetail({ id: propId }) {
           <div className="grid sm:grid-cols-3 gap-4">
             <div>
               <label className="text-xs font-semibold text-slate-600">Sede</label>
-              <input name="sede" defaultValue={dispositivo.sede || ''} placeholder="Matriz, Icon..." className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              <input name="sede" defaultValue={dispositivo.sede || ''} placeholder="Sede A, Sede B..." className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             </div>
             <div>
               <label className="text-xs font-semibold text-slate-600">Tipo Componente</label>
@@ -512,7 +514,7 @@ export default function DispositivoDetail({ id: propId }) {
             </div>
             <div className="bg-white border p-2 rounded-xl">
               {/* QR inline usando API pública o canvas; fallback texto */}
-              <img src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(dispositivo.etiqueta.id)}`} alt="QR" className="w-[120px] h-[120px]" />
+              <QRCodeSVG value={dispositivo.etiqueta.id} size={120} />
             </div>
           </div>
         ) : (
@@ -658,9 +660,9 @@ export default function DispositivoDetail({ id: propId }) {
                         <p className="text-xs text-slate-400 mt-2 inline-flex items-center gap-1"><Clock className="w-3 h-3" /> {m.fecha_hora} · <DollarSign className="w-3 h-3" /> {m.costo}</p>
                       </div>
                       <div className="flex flex-col gap-2 items-end shrink-0">
-                        {m.url_pdf && (
+                        {safeHref(m.url_pdf) && (
                           <a
-                            href={m.url_pdf}
+                            href={safeHref(m.url_pdf)}
                             target="_blank"
                             rel="noreferrer"
                             className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-full hover:bg-slate-700 text-center inline-flex items-center gap-1"

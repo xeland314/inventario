@@ -470,9 +470,9 @@ func (h *ConjuntoHandler) ListarMovimientos(w http.ResponseWriter, r *http.Reque
 func (h *ConjuntoHandler) CrearConteo(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var req struct {
-		CantidadDetectada int    `json:"cantidad_detectada"`
-		CantidadConfirmada int   `json:"cantidad_confirmada"`
-		Modelo            string `json:"modelo"`
+		CantidadDetectada  int    `json:"cantidad_detectada"`
+		CantidadConfirmada int    `json:"cantidad_confirmada"`
+		Modelo             string `json:"modelo"`
 		Detecciones        []struct {
 			Box   [4]float64 `json:"box"`
 			Score float64    `json:"score"`

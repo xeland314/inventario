@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -15,10 +17,35 @@ import (
 )
 
 var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool {
-		return true // Permitir peticiones desde el frontend
-	},
+	CheckOrigin: checkWSOrigin,
 }
+
+// checkWSOrigin permite Origin ausente (clientes no-navegador), mismo origen
+// (host del Origin == r.Host) u orígenes listados en WS_ALLOWED_ORIGINS
+// (separados por coma, ej: https://app.example.com).
+func checkWSOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	for _, o := range strings.Split(os.Getenv("WS_ALLOWED_ORIGINS"), ",") {
+		o = strings.TrimRight(strings.TrimSpace(o), "/")
+		if o != "" && strings.EqualFold(o, strings.TrimRight(origin, "/")) {
+			return true
+		}
+	}
+	return false
+}
+
+// wsRevalidateInterval: cada cuánto se vuelve a validar el token de un WebSocket abierto.
+const wsRevalidateInterval = 60 * time.Second
 
 // ScannerHandler gestiona las rutas del escáner Symbol USB y WebSocket.
 type ScannerHandler struct {
@@ -54,6 +81,11 @@ func (h *ScannerHandler) RecordScan(w http.ResponseWriter, r *http.Request) {
 	if cleanCode == "" {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": "ignored_or_empty"})
+		return
+	}
+
+	if len(cleanCode) > scanner.MaxScanCodeLen {
+		http.Error(w, "Código demasiado largo", http.StatusBadRequest)
 		return
 	}
 
@@ -184,6 +216,27 @@ func (h *ScannerHandler) WebSocketEndpoint(w http.ResponseWriter, r *http.Reques
 	h.Hub.RegisterClient(conn)
 	defer h.Hub.UnregisterClient(conn)
 
+	// Revalidar el token periódicamente; si expira o se revoca, cerrar el socket.
+	token := first.Token
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		t := time.NewTicker(wsRevalidateInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				if !h.Auth.ValidToken(token) {
+					_ = h.Hub.WriteJSON(conn, map[string]string{"type": "error", "error": "sesión expirada"})
+					conn.Close()
+					return
+				}
+			}
+		}
+	}()
+
 	// Bucle de lectura para recibir pings o comandos del cliente
 	for {
 		var msg map[string]interface{}
@@ -191,7 +244,7 @@ func (h *ScannerHandler) WebSocketEndpoint(w http.ResponseWriter, r *http.Reques
 			break
 		}
 		if msgType, ok := msg["type"].(string); ok && msgType == "ping" {
-			_ = conn.WriteJSON(map[string]string{"type": "pong"})
+			_ = h.Hub.WriteJSON(conn, map[string]string{"type": "pong"})
 		}
 	}
 }

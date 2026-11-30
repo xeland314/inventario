@@ -249,7 +249,14 @@ func (l *EvdevListener) readEvents(f *os.File) {
 				log.Printf("[evdev] Código recibido de hardware: '%s' en %.1fms", scanned, durationMs)
 
 				if l.callback != nil {
-					l.callback(scanned, durationMs, "evdev_hardware")
+					func() {
+						defer func() {
+							if r := recover(); r != nil {
+								log.Printf("[evdev] panic recuperado en callback: %v", r)
+							}
+						}()
+						l.callback(scanned, durationMs, "evdev_hardware")
+					}()
 				}
 
 				currentRunes = currentRunes[:0]

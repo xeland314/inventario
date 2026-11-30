@@ -199,19 +199,19 @@ func (h *FrascoHandler) Obtener(w http.ResponseWriter, r *http.Request) {
 
 func (h *FrascoHandler) Crear(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Codigo          string  `json:"codigo"`
-		Marca           string  `json:"marca"`
-		ModeloCompat    *string `json:"modelo_compat"`
-		Color           string  `json:"color"`
-		CapacidadMl     *int    `json:"capacidad_ml"`
-		NivelPorcentaje *int    `json:"nivel_porcentaje"`
-		CantidadActual  int     `json:"cantidad_actual"`
-		CantidadMinima  *int    `json:"cantidad_minima"`
-		Sede            *string `json:"sede"`
-		Ubicacion       *string `json:"ubicacion"`
-		Proveedor       *string `json:"proveedor"`
-		Lote            *string `json:"lote"`
-		Vencimiento     *string `json:"vencimiento"`
+		Codigo          string   `json:"codigo"`
+		Marca           string   `json:"marca"`
+		ModeloCompat    *string  `json:"modelo_compat"`
+		Color           string   `json:"color"`
+		CapacidadMl     *int     `json:"capacidad_ml"`
+		NivelPorcentaje *int     `json:"nivel_porcentaje"`
+		CantidadActual  int      `json:"cantidad_actual"`
+		CantidadMinima  *int     `json:"cantidad_minima"`
+		Sede            *string  `json:"sede"`
+		Ubicacion       *string  `json:"ubicacion"`
+		Proveedor       *string  `json:"proveedor"`
+		Lote            *string  `json:"lote"`
+		Vencimiento     *string  `json:"vencimiento"`
 		CostoUnitario   *float64 `json:"costo_unitario"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

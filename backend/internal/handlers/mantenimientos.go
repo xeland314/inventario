@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +19,75 @@ import (
 
 type MantenimientoHandler struct {
 	DB *sql.DB
+}
+
+// urlPdfValida acepta solo vacío, URL http(s) con host, o /uploads/pdf/<nombre> sin traversal.
+func urlPdfValida(v string) bool {
+	if v == "" {
+		return true
+	}
+	if strings.HasPrefix(v, "/uploads/pdf/") {
+		name := strings.TrimPrefix(v, "/uploads/pdf/")
+		return name != "" && name == filepath.Base(name) && name != "." && name != ".." &&
+			!strings.Contains(name, "..") && !strings.ContainsAny(name, `/\`)
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	return u.Scheme == "http" || u.Scheme == "https"
+}
+
+// safeUploadPath devuelve la ruta física solo para valores "/uploads/pdf/<nombre>";
+// siempre dentro de uploads/pdf.
+func safeUploadPath(urlPdf string) (string, bool) {
+	if !strings.HasPrefix(urlPdf, "/uploads/pdf/") {
+		return "", false
+	}
+	base := filepath.Base(strings.TrimPrefix(urlPdf, "/uploads/pdf/"))
+	if base == "." || base == ".." || base == string(filepath.Separator) || base == "" {
+		return "", false
+	}
+	return filepath.Join("uploads", "pdf", base), true
+}
+
+// removerPDFLocal borra el archivo local asociado a url_pdf (si es válido).
+func removerPDFLocal(urlPdf string) {
+	if p, ok := safeUploadPath(urlPdf); ok {
+		os.Remove(p)
+	}
+}
+
+// guardarPDF valida que el archivo sea un PDF y lo guarda como <uuid>.pdf.
+// Devuelve la URL pública, el código HTTP de error (0 si ok) y el mensaje.
+func guardarPDF(file multipart.File) (string, int, string) {
+	head := make([]byte, 5)
+	n, _ := io.ReadFull(file, head)
+	if n < 5 || string(head) != "%PDF-" {
+		return "", http.StatusBadRequest, "El archivo debe ser un PDF válido"
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", http.StatusInternalServerError, "Error al leer el archivo"
+	}
+	if err := os.MkdirAll("./uploads/pdf", 0755); err != nil {
+		return "", http.StatusInternalServerError, "Error al guardar el archivo"
+	}
+	filename := uuid.New().String() + ".pdf"
+	dest := filepath.Join("./uploads/pdf", filename)
+	dst, err := os.Create(dest)
+	if err != nil {
+		return "", http.StatusInternalServerError, "Error al guardar el archivo"
+	}
+	if _, err := io.Copy(dst, file); err != nil {
+		dst.Close()
+		os.Remove(dest)
+		return "", http.StatusInternalServerError, "Error al guardar el archivo"
+	}
+	if err := dst.Close(); err != nil {
+		os.Remove(dest)
+		return "", http.StatusInternalServerError, "Error al guardar el archivo"
+	}
+	return "/uploads/pdf/" + filename, 0, ""
 }
 
 func (h *MantenimientoHandler) Listar(w http.ResponseWriter, r *http.Request) {
@@ -73,19 +144,21 @@ func (h *MantenimientoHandler) Crear(w http.ResponseWriter, r *http.Request) {
 		fechaHora = r.FormValue("fecha_hora")
 		fmt.Sscanf(r.FormValue("costo"), "%f", &costo)
 
-		file, header, err := r.FormFile("pdf")
+		file, _, err := r.FormFile("pdf")
 		if err == nil {
 			defer file.Close()
-			os.MkdirAll("./uploads/pdf", 0755)
-			filename := fmt.Sprintf("%s_%s", uuid.New().String(), header.Filename)
-			dest := filepath.Join("./uploads/pdf", filename)
-			dst, _ := os.Create(dest)
-			io.Copy(dst, file)
-			dst.Close()
-			p := "/uploads/pdf/" + filename
+			p, code, msg := guardarPDF(file)
+			if code != 0 {
+				http.Error(w, msg, code)
+				return
+			}
 			urlPdf = &p
 		} else if v := strings.TrimSpace(r.FormValue("url_pdf")); v != "" {
 			// Permitir URL externa si no se subió archivo
+			if !urlPdfValida(v) {
+				http.Error(w, "url_pdf inválida", http.StatusBadRequest)
+				return
+			}
 			urlPdf = &v
 		}
 	} else {
@@ -108,6 +181,10 @@ func (h *MantenimientoHandler) Crear(w http.ResponseWriter, r *http.Request) {
 		fechaHora = req.FechaHora
 		if req.UrlPdf != nil && strings.TrimSpace(*req.UrlPdf) != "" {
 			v := strings.TrimSpace(*req.UrlPdf)
+			if !urlPdfValida(v) {
+				http.Error(w, "url_pdf inválida", http.StatusBadRequest)
+				return
+			}
 			urlPdf = &v
 		}
 	}
@@ -172,9 +249,9 @@ func (h *MantenimientoHandler) Eliminar(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Mantenimiento no encontrado", http.StatusNotFound)
 		return
 	}
-	if urlPdf != nil && strings.HasPrefix(*urlPdf, "/uploads/") {
+	if urlPdf != nil {
 		// intentar borrar archivo físico (no crítico si falla)
-		os.Remove(filepath.Join(".", *urlPdf))
+		removerPDFLocal(*urlPdf)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"message": "Mantenimiento eliminado"})
@@ -225,24 +302,26 @@ func (h *MantenimientoHandler) Actualizar(w http.ResponseWriter, r *http.Request
 			if v == "" {
 				urlPdf = nil // borrar
 			} else {
+				if !urlPdfValida(v) {
+					http.Error(w, "url_pdf inválida", http.StatusBadRequest)
+					return
+				}
 				urlPdf = &v
 			}
 		}
 		// Si se sube nuevo PDF, tiene prioridad sobre url_pdf
-		if file, header, err := r.FormFile("pdf"); err == nil {
+		if file, _, err := r.FormFile("pdf"); err == nil {
 			defer file.Close()
-			os.MkdirAll("./uploads/pdf", 0755)
-			filename := fmt.Sprintf("%s_%s", uuid.New().String(), header.Filename)
-			dest := filepath.Join("./uploads/pdf", filename)
-			dst, _ := os.Create(dest)
-			io.Copy(dst, file)
-			dst.Close()
-			p := "/uploads/pdf/" + filename
+			p, code, msg := guardarPDF(file)
+			if code != 0 {
+				http.Error(w, msg, code)
+				return
+			}
 			urlPdf = &p
 			urlPdfProvided = true
 			// borrar archivo anterior si era local
-			if currentUrl != nil && strings.HasPrefix(*currentUrl, "/uploads/") {
-				os.Remove(filepath.Join(".", *currentUrl))
+			if currentUrl != nil {
+				removerPDFLocal(*currentUrl)
 			}
 		}
 	} else {
@@ -264,17 +343,18 @@ func (h *MantenimientoHandler) Actualizar(w http.ResponseWriter, r *http.Request
 		if req.UrlPdf != nil {
 			urlPdfProvided = true
 			v := strings.TrimSpace(*req.UrlPdf)
+			if !urlPdfValida(v) {
+				http.Error(w, "url_pdf inválida", http.StatusBadRequest)
+				return
+			}
 			if v == "" {
 				urlPdf = nil
 			} else {
 				urlPdf = &v
 			}
-			// si cambia de archivo local a URL externa, borrar archivo viejo
-			if urlPdf != nil && currentUrl != nil && strings.HasPrefix(*currentUrl, "/uploads/") && !strings.HasPrefix(*urlPdf, "/uploads/") {
-				os.Remove(filepath.Join(".", *currentUrl))
-			}
-			if urlPdf == nil && currentUrl != nil && strings.HasPrefix(*currentUrl, "/uploads/") {
-				os.Remove(filepath.Join(".", *currentUrl))
+			// si cambia de archivo local a otra cosa, borrar archivo viejo
+			if currentUrl != nil && (urlPdf == nil || *urlPdf != *currentUrl) {
+				removerPDFLocal(*currentUrl)
 			}
 		}
 	}

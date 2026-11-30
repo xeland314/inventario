@@ -17,8 +17,11 @@ RUN ln -s /data/uploads /app/uploads
 ENV PORT=8080 \
     DB_PATH=/data/inventario.db \
     STORAGE_PATH=/data/encrypted_storage \
-    FRONTEND_DIST=/app/frontend/dist \
-    ENCRYPTION_KEY=0123456789abcdef0123456789abcdef
+    FRONTEND_DIST=/app/frontend/dist
+# ENCRYPTION_KEY es obligatoria y se pasa en tiempo de ejecución (-e / env_file); no se hornea en la imagen.
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin inventario \
+    && chown -R inventario:inventario /data /app
+USER inventario
 VOLUME /data
 EXPOSE 8080
 CMD ["/app/inventario"]
