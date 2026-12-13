@@ -63,6 +63,12 @@ Rol: GET lector+tecnico; escritura solo tecnico (auditoría entidad `conjunto`).
 ## IA local (conteo de imágenes)
 - `GET /api/ia/config` → `{navegador: {disponible: true, modelo: 'owlvit-base-patch32'}, vlm: {disponible, tipo (ollama|openai), modelo}}` — el frontend muestra/oculta la vía VLM según esto
 - `POST /api/ia/identificar {foto_evidencia_id*, prompt?}` → devuelve `{vlm: true, tipo, modelo, resultado: {descripcion, cantidad_estimada, items: [{nombre, cantidad}], confianza}, texto}` — el backend descifra la foto (la clave y el archivo nunca salen del servidor) y consulta el VLM local: Ollama (`VLM_TYPE=ollama`, `POST {VLM_URL}/api/chat` con base64 y `format:json`) o OpenAI-compatible (llama.cpp `llama-server`/LM Studio, `VLM_TYPE=openai`, `POST {VLM_URL}/v1/chat/completions` con `image_url` data-URI) — `503 {VLM no configurado: define VLM_URL y VLM_MODEL}` si no hay env
+- `POST /api/ia/leer-etiqueta` multipart `foto` (imagen ≤10MB) → `{marca, modelo, numero_serie, otros, confianza, texto, tipo, modelo_vlm}` — lee la placa/etiqueta de un equipo para prellenar el alta; la foto va en memoria al VLM y **no se guarda** (`400` si no es imagen, `503` sin VLM)
+
+## Cámaras USB (alta rápida)
+- `GET /api/usb/camaras` → `[{vendor_id, product_id, fabricante, producto, numero_serie, nombre, bus, nodos}]` — cámaras UVC conectadas a la máquina **donde corre el backend** (lee `/sys/class/video4linux`; `[]` en otros SO). El asistente `/dispositivos/nuevo` la usa para obtener el número de serie USB cuando hay una sola cámara con ese VID:PID; las series de relleno (`0001`, `200901010001`…) se descartan en el frontend
+- `/dispositivos/nuevo` es un asistente por pasos (Lote → Etiqueta → Probar e identificar → Confirmar): la prueba de cámara corre en el navegador (`getUserMedia`, requiere HTTPS o localhost), mide brillo/contraste para detectar imagen negra o lente tapado y guarda el fotograma como evidencia y el resultado en `especificaciones` (`{usb, nombre_usb, resolucion_max, prueba: {resultado, brillo, contraste, fecha}}`)
+
 - La vía navegador (principal) no usa backend: `ContadorIA.tsx` carga transformers.js desde CDN y corre OWL-ViT zero-shot (`Xenova/owlvit-base-patch32`, ~100MB, cacheado en el navegador tras la primera vez, WebGPU con fallback WASM); prompts en inglés mapeados de es→en; umbral ajustable (default 0.15); contingencia manual siempre disponible
 
 > Para tomas físicas, frascos, planes de mantenimiento, dashboard y auditoría ver `docs/planes/01..05-*.md` y `docs/02-componentes-movimientos.md`.

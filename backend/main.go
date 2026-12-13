@@ -215,6 +215,7 @@ func main() {
 	scannerHub := scanner.NewHub(database)
 	defer scannerHub.Close()
 	scannerHandler := &handlers.ScannerHandler{DB: database, Hub: scannerHub, Auth: authHandler}
+	usbHandler := &handlers.UsbHandler{}
 
 	// --- Router ---
 	r := chi.NewRouter()
@@ -358,6 +359,9 @@ func main() {
 
 			// Escáner Symbol USB (requiere token)
 			r.Get("/scanner/device", scannerHandler.DeviceInfo)
+
+			// Cámaras USB conectadas al servidor (sysfs) para el alta rápida
+			r.Get("/usb/camaras", usbHandler.Camaras)
 			r.Get("/device", scannerHandler.DeviceInfo)
 			r.Post("/scanner/scan", scannerHandler.RecordScan)
 			r.Post("/scan", scannerHandler.RecordScan)
@@ -376,6 +380,7 @@ func main() {
 			// IA local: config (navegador + VLM proxy)
 			r.Get("/ia/config", iaHandler.Config)
 			r.Post("/ia/identificar", iaHandler.Identificar)
+			r.Post("/ia/leer-etiqueta", iaHandler.LeerEtiqueta)
 
 			r.Get("/evidencia/galeria", evHandler.Galeria)
 			r.Get("/galeria", evHandler.Galeria)

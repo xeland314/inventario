@@ -300,6 +300,28 @@ func (h *DispositivoHandler) Crear(w http.ResponseWriter, r *http.Request) {
 		req.Ubicacion = "Almacén"
 	}
 
+	// Validar la etiqueta ANTES de insertar: si falla no debe quedar un dispositivo huérfano
+	etiID := ""
+	if req.EtiquetaID != nil && strings.TrimSpace(*req.EtiquetaID) != "" {
+		cod := strings.TrimSpace(*req.EtiquetaID)
+		var etEstado string
+		if err := h.DB.QueryRow(`SELECT id, estado FROM etiquetas WHERE id = ? OR codigo_barras = ?`, cod, strings.ToUpper(cod)).Scan(&etiID, &etEstado); err == sql.ErrNoRows {
+			http.Error(w, "Etiqueta no encontrada", http.StatusNotFound)
+			return
+		} else if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if etEstado == "asignado" {
+			http.Error(w, "La etiqueta ya está asignada a otro dispositivo", http.StatusConflict)
+			return
+		}
+		if etEstado == "anulado" {
+			http.Error(w, "La etiqueta está anulada", http.StatusBadRequest)
+			return
+		}
+	}
+
 	id := uuid.New().String()
 	creadoEn := time.Now().Format(time.RFC3339)
 	_, err := h.DB.Exec(`INSERT INTO dispositivos (id, codigo_activo, numero_serie, tipo, marca, modelo, especificaciones, valor_compra, proveedor, estado, ubicacion, asignado_a, fecha_compra, creado_en, parent_id, tipo_componente, sede)
@@ -324,28 +346,13 @@ func (h *DispositivoHandler) Crear(w http.ResponseWriter, r *http.Request) {
 				tintaID, id, color, 100, creadoEn)
 		}
 	}
-	// Asociar etiqueta escaneada si se envió (atomico con la creación)
-	if req.EtiquetaID != nil && *req.EtiquetaID != "" {
-		etiID := strings.TrimSpace(*req.EtiquetaID)
-		var etEstado string
-		if err := h.DB.QueryRow(`SELECT estado FROM etiquetas WHERE id = ? OR codigo_barras = ?`, etiID, strings.ToUpper(etiID)).Scan(&etEstado); err == sql.ErrNoRows {
-			http.Error(w, "Etiqueta no encontrada", http.StatusNotFound)
-			return
-		} else if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if etEstado == "asignado" {
+	// Asociar la etiqueta validada antes del INSERT (por UUID real, aunque llegara como ET-XXXX)
+	if etiID != "" {
+		res, err := h.DB.Exec(`UPDATE etiquetas SET dispositivo_id = ?, estado = 'asignado', asignado_en = ? WHERE id = ? AND estado IN ('disponible','impreso')`, id, creadoEn, etiID)
+		if n, _ := res.RowsAffected(); err != nil || n == 0 {
+			// carrera: otra petición tomó la etiqueta entre la validación y el INSERT
+			h.DB.Exec(`DELETE FROM dispositivos WHERE id = ?`, id)
 			http.Error(w, "La etiqueta ya está asignada a otro dispositivo", http.StatusConflict)
-			return
-		}
-		if etEstado == "anulado" {
-			http.Error(w, "La etiqueta está anulada", http.StatusBadRequest)
-			return
-		}
-		_, err = h.DB.Exec(`UPDATE etiquetas SET dispositivo_id = ?, estado = 'asignado', asignado_en = ? WHERE id = ?`, id, creadoEn, etiID)
-		if err != nil {
-			http.Error(w, "Error al asociar etiqueta: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		RegistrarAuditoria(h.DB, r, "etiqueta", etiID, "asociar", "dispositivo_id", "", id)
