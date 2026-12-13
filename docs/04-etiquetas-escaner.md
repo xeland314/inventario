@@ -33,6 +33,11 @@
 - `frontend/src/pages/etiquetas.astro` y `escaner.astro` + nav `Layout.astro:19` hamburger móvil.
 - `frontend/src/components/DispositivoDetail.tsx:423` sección `🏷️ Etiqueta`: muestra QR, `ET-XXXX`, o form asociar con UUID escaneado.
 
+### Code128 en la etiqueta (lector láser 1D)
+- El Symbol es láser 1D: no lee QR. Cada etiqueta lleva además un **Code128 de `ET-XXXXXXXX`** (mismo identificador; `GET /api/etiquetas/scan/{id}` acepta UUID o ET), así una sola pegatina sirve para el láser (barras) y el móvil (QR).
+- `frontend/src/lib/code128.ts` obtiene el patrón con `jsbarcode` (renderer a objeto, sin DOM); el PDF dibuja las barras como rectángulos vectoriales (módulo ≈0,25 mm, zona de silencio de 10 módulos) y la vista de pantalla/impresión usa `Code128SVG.tsx`. Layout PDF 4×7: QR 58pt (~20 mm) + barras 24pt + ET 8pt + UUID.
+- Las etiquetas impresas antes (solo QR) siguen siendo válidas: se leen con el móvil o tecleando `ET-…`.
+
 ### Usabilidad
 1. Generar 50 v7 → Imprimir → Pegar en laptops `ORG-LAP-020`, desktops.
 2. En campo, abrir `/escaner` o sección etiqueta en detalle → `Iniciar cámara` → apuntar QR → auto-asocia o navega a `/dispositivos/{id}`.
