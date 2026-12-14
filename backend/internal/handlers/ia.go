@@ -102,17 +102,7 @@ func (h *IAHandler) Identificar(w http.ResponseWriter, r *http.Request) {
 	}
 	b64 := base64.StdEncoding.EncodeToString(plainBytes)
 
-	tipo := strings.ToLower(strings.TrimSpace(h.VLMType))
-	if tipo != "openai" {
-		tipo = "ollama"
-	}
-	client := &http.Client{Timeout: 180 * time.Second}
-	var contenido string
-	if tipo == "openai" {
-		contenido, err = h.llamarOpenAICompatible(client, prompt, b64, mimeType)
-	} else {
-		contenido, err = h.llamarOllama(client, prompt, b64)
-	}
+	contenido, tipo, err := h.consultarVLM(prompt, b64, mimeType)
 	if err != nil {
 		log.Printf("[ia] error consultando VLM: %v", err)
 		http.Error(w, "Error al consultar el VLM local", http.StatusBadGateway)
@@ -128,6 +118,81 @@ func (h *IAHandler) Identificar(w http.ResponseWriter, r *http.Request) {
 		"foto_id":   strings.TrimSpace(req.FotoEvidenciaID),
 		"resultado": resultado,
 		"texto":     contenido,
+	})
+}
+
+// consultarVLM envía una imagen (base64) al VLM configurado y devuelve el texto de respuesta.
+func (h *IAHandler) consultarVLM(prompt, b64, mimeType string) (contenido, tipo string, err error) {
+	tipo = strings.ToLower(strings.TrimSpace(h.VLMType))
+	if tipo != "openai" {
+		tipo = "ollama"
+	}
+	client := &http.Client{Timeout: 180 * time.Second}
+	if tipo == "openai" {
+		contenido, err = h.llamarOpenAICompatible(client, prompt, b64, mimeType)
+	} else {
+		contenido, err = h.llamarOllama(client, prompt, b64)
+	}
+	return contenido, tipo, err
+}
+
+const iaPromptEtiqueta = `Lee la etiqueta/placa del equipo electrónico de la foto (cámara web, periférico, etc.). Transcribe exactamente lo impreso, sin inventar: si un dato no se lee con claridad déjalo como "". Responde SOLO con JSON válido con esta forma exacta: {"marca": "", "modelo": "", "numero_serie": "", "otros": "", "confianza": "alta|media|baja"}. numero_serie es el valor tras S/N, SN o Serial No. modelo es el valor tras Model, M/N o P/N si no hay modelo. En otros pon datos útiles extra (fecha, lote, voltaje) en una línea.`
+
+// leerEtiquetaMax limita la foto de etiqueta (10MB).
+const leerEtiquetaMax = 10 << 20
+
+// LeerEtiqueta POST /api/ia/leer-etiqueta multipart {foto}
+// Lee marca/modelo/serie de la etiqueta de un equipo para prellenar el alta.
+// La foto NO se guarda: va en memoria al VLM local y se descarta.
+func (h *IAHandler) LeerEtiqueta(w http.ResponseWriter, r *http.Request) {
+	if h.VLMURL == "" {
+		http.Error(w, "VLM no configurado: define VLM_URL y VLM_MODEL en .env", http.StatusServiceUnavailable)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, leerEtiquetaMax+(1<<20))
+	if err := r.ParseMultipartForm(leerEtiquetaMax); err != nil {
+		http.Error(w, "Foto demasiado grande o formulario inválido", http.StatusBadRequest)
+		return
+	}
+	file, _, err := r.FormFile("foto")
+	if err != nil {
+		http.Error(w, "Falta el campo foto", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, leerEtiquetaMax+1))
+	if err != nil || len(data) == 0 || len(data) > leerEtiquetaMax {
+		http.Error(w, "Foto vacía o demasiado grande", http.StatusBadRequest)
+		return
+	}
+	mimeType := http.DetectContentType(data)
+	if !strings.HasPrefix(mimeType, "image/") {
+		http.Error(w, "El archivo no es una imagen", http.StatusBadRequest)
+		return
+	}
+	contenido, tipo, err := h.consultarVLM(iaPromptEtiqueta, base64.StdEncoding.EncodeToString(data), mimeType)
+	if err != nil {
+		log.Printf("[ia] error leyendo etiqueta con VLM: %v", err)
+		http.Error(w, "Error al consultar el VLM local", http.StatusBadGateway)
+		return
+	}
+	resultado := extraerJSON(contenido)
+	campo := func(k string) string {
+		if v, ok := resultado[k].(string); ok {
+			return strings.TrimSpace(v)
+		}
+		return ""
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"tipo":         tipo,
+		"modelo_vlm":   h.VLMModel,
+		"marca":        campo("marca"),
+		"modelo":       campo("modelo"),
+		"numero_serie": campo("numero_serie"),
+		"otros":        campo("otros"),
+		"confianza":    campo("confianza"),
+		"texto":        contenido,
 	})
 }
 

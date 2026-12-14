@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import Code128SVG from './Code128SVG';
+import { QUIET, barrasCode128 } from '../lib/code128';
 import Escaner from './Escaner';
 import DeviceSearchCombobox from './DeviceSearchCombobox';
 import ConjuntoSearchCombobox from './ConjuntoSearchCombobox';
@@ -115,9 +117,10 @@ export default function EtiquetasManager(): React.JSX.Element {
       const rows = 7; // 28 etiquetas por hoja (4x7), ~39mm alto c/u
       const cardW = (pageW - margin * 2) / cols; // ~134.6pt (~47.5mm)
       const cardH = (pageH - margin * 2) / rows; // ~112.2pt (~39.6mm)
-      // Al límite: QR ~88pt (~31mm) aprovechando sobrante al máximo, misma 4x7
-      const qrSize = Math.min(cardW - 8, cardH - 24); // ~88pt ~31mm límite
-      const qrMarginInCard = 4;
+      // QR (móvil) arriba + Code128 de ET-XXXX (lector láser 1D) debajo, misma grilla 4x7.
+      // Alto: 5 + QR 58 + 4 + barras 24 + textos ~16 ≈ 107pt de 112pt.
+      const qrSize = 58; // ~20.5mm: cómodo para cámara de móvil
+      const barH = 24; // ~8.5mm
 
       let page = pdf.addPage([pageW, pageH]);
       let col = 0;
@@ -153,21 +156,30 @@ export default function EtiquetasManager(): React.JSX.Element {
         const qrBytes = Uint8Array.from(atob(qrDataUrl.split(',')[1]), (c) => c.charCodeAt(0));
         const qrImage = await pdf.embedPng(qrBytes);
         const qrX = x + (cardW - qrSize) / 2;
-        const qrY = y + cardH - qrSize - 6; // tope 6pt, deja 16pt abajo para texto
+        const qrY = y + cardH - qrSize - 5;
         page.drawImage(qrImage, { x: qrX, y: qrY, width: qrSize, height: qrSize });
 
-        // Texto solo ET y UUID, centrado, negro
+        // Code128 vectorial del código ET-XXXX (mismo identificador que resuelve el backend)
         const etText = et.codigo_barras;
+        const barTop = qrY - 4;
+        const cod = barrasCode128(etText);
+        const modulo = (cardW - 8) / (cod.modulos + QUIET * 2); // ~0.7pt ≈ 0.25mm
+        const barX = x + 4 + QUIET * modulo;
+        for (const [bx, bw] of cod.barras) {
+          page.drawRectangle({ x: barX + bx * modulo, y: barTop - barH, width: bw * modulo, height: barH, color: rgb(0, 0, 0) });
+        }
+
+        // Texto ET y UUID, centrado, negro
         const uuidText = et.id;
-        const etWidth = fontBold.widthOfTextAtSize(etText, 7);
+        const etWidth = fontBold.widthOfTextAtSize(etText, 8);
         page.drawText(etText, {
           x: x + (cardW - etWidth) / 2,
-          y: qrY - 8,
-          size: 7,
+          y: barTop - barH - 9,
+          size: 8,
           font: fontBold,
           color: rgb(0, 0, 0),
         });
-        const uuidFontSize = 5;
+        const uuidFontSize = 4.5;
         const uuidW = font.widthOfTextAtSize(uuidText, uuidFontSize);
         let fs = uuidFontSize;
         let w = uuidW;
@@ -177,7 +189,7 @@ export default function EtiquetasManager(): React.JSX.Element {
         }
         page.drawText(uuidText, {
           x: x + (cardW - w) / 2,
-          y: qrY - 16,
+          y: barTop - barH - 16,
           size: fs,
           font,
           color: rgb(0, 0, 0),
@@ -309,7 +321,8 @@ export default function EtiquetasManager(): React.JSX.Element {
             {etiquetas.map((e) => (
               <div key={e.id} className="border border-slate-200 rounded-xl p-3 sm:p-4 bg-white flex flex-col items-center text-center break-all">
                 <QRCodeSVG value={e.id} size={112} bgColor="#FFFFFF" fgColor="#000000" level="M" includeMargin={false} className="w-28 h-28 sm:w-[112px] sm:h-[112px]" />
-                <p className="font-mono text-[11px] mt-2 font-bold">{e.codigo_barras}</p>
+                <div className="w-full max-w-[200px] mt-2"><Code128SVG value={e.codigo_barras} height={36} /></div>
+                <p className="font-mono text-[11px] mt-1 font-bold">{e.codigo_barras}</p>
                 <p className="font-mono text-[9px] text-slate-500 break-all px-1">{e.id}</p>
                 <div className="flex flex-wrap justify-center gap-1.5 mt-3">
                   {e.estado === 'disponible' && (
@@ -334,13 +347,14 @@ export default function EtiquetasManager(): React.JSX.Element {
         )}
       </div>
 
-      {/* Vista impresión: cuadrada, sin gaps, solo negro, UUID+ET */}
+      {/* Vista impresión: cuadrada, sin gaps, solo negro: QR (UUID) + Code128 (ET) + textos */}
       <div className="hidden print:block">
         <div className="grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)', gap: 0 }}>
           {etiquetas.map((e) => (
             <div key={e.id} className="border border-black flex flex-col items-center justify-center text-center p-2" style={{ aspectRatio: '1 / 1.18', borderWidth: '0.5pt' }}>
-              <QRCodeSVG value={e.id} size={96} bgColor="#FFFFFF" fgColor="#000000" level="M" includeMargin={false} />
-              <p style={{ fontFamily: 'monospace', fontSize: '7pt', fontWeight: 700, marginTop: '4pt' }}>{e.codigo_barras}</p>
+              <QRCodeSVG value={e.id} size={64} bgColor="#FFFFFF" fgColor="#000000" level="M" includeMargin={false} />
+              <div style={{ width: '100%', marginTop: '3pt' }}><Code128SVG value={e.codigo_barras} height="22pt" /></div>
+              <p style={{ fontFamily: 'monospace', fontSize: '8pt', fontWeight: 700, marginTop: '2pt' }}>{e.codigo_barras}</p>
               <p style={{ fontFamily: 'monospace', fontSize: '5pt', color: '#000', wordBreak: 'break-all', lineHeight: 1.1 }}>{e.id}</p>
             </div>
           ))}
