@@ -19,6 +19,7 @@ const TIPOS_RAPIDOS: { tipo: string; texto: string }[] = [
 const TIPOS_TODOS = [
   'Desktop', 'Laptop', 'Servidor', 'Tablet', 'Monitor', 'Proyector', 'Impresora', 'Scanner', 'Router', 'Switch',
   'Access Point', 'Firewall', 'NAS', 'UPS', 'Regulador', 'Telefono IP', 'Radio Comunicador', 'Camara IP',
+  'Televisor', 'Celular', 'Control Remoto',
   'Disco Externo', 'Mouse', 'Teclado', 'Parlante', 'Microfono', 'Camara', 'Pantalla', 'Audifono', 'Auricular',
   'Cargador', 'Cable USB', 'Cable HDMI', 'Adaptador', 'Otro',
 ];

@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"inventario-backend/internal/models"
 )
 
 type MantenimientoHandler struct {
@@ -92,11 +93,24 @@ func guardarPDF(file multipart.File) (string, int, string) {
 
 func (h *MantenimientoHandler) Listar(w http.ResponseWriter, r *http.Request) {
 	dispositivoID := r.URL.Query().Get("dispositivo_id")
-	query := `SELECT id, dispositivo_id, realizado_por, descripcion, costo, fecha_hora, url_pdf, creado_en FROM mantenimientos`
+	nivel := r.URL.Query().Get("nivel")
+	if nivel != "" && !models.EsNivelMantenimientoValido(nivel) {
+		http.Error(w, "nivel inválido: revision|preventivo|correctivo", http.StatusBadRequest)
+		return
+	}
+	query := `SELECT id, dispositivo_id, realizado_por, descripcion, nivel, novedades, costo, fecha_hora, url_pdf, creado_en FROM mantenimientos`
 	args := []interface{}{}
+	conds := []string{}
 	if dispositivoID != "" {
-		query += ` WHERE dispositivo_id = ?`
+		conds = append(conds, "dispositivo_id = ?")
 		args = append(args, dispositivoID)
+	}
+	if nivel != "" {
+		conds = append(conds, "nivel = ?")
+		args = append(args, nivel)
+	}
+	if len(conds) > 0 {
+		query += ` WHERE ` + strings.Join(conds, " AND ")
 	}
 	query += ` ORDER BY fecha_hora DESC`
 
@@ -111,11 +125,12 @@ func (h *MantenimientoHandler) Listar(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id, dispID, realizadoPor, descripcion, fechaHora, creadoEn string
 		var costo float64
-		var urlPdf *string
-		rows.Scan(&id, &dispID, &realizadoPor, &descripcion, &costo, &fechaHora, &urlPdf, &creadoEn)
+		var urlPdf, nivelDev, novedades *string
+		rows.Scan(&id, &dispID, &realizadoPor, &descripcion, &nivelDev, &novedades, &costo, &fechaHora, &urlPdf, &creadoEn)
 		list = append(list, map[string]interface{}{
 			"id": id, "dispositivo_id": dispID, "realizado_por": realizadoPor,
-			"descripcion": descripcion, "costo": costo, "fecha_hora": fechaHora, "url_pdf": urlPdf, "creado_en": creadoEn,
+			"descripcion": descripcion, "nivel": nivelDev, "novedades": novedades,
+			"costo": costo, "fecha_hora": fechaHora, "url_pdf": urlPdf, "creado_en": creadoEn,
 		})
 	}
 	if list == nil {
@@ -130,6 +145,7 @@ func (h *MantenimientoHandler) Crear(w http.ResponseWriter, r *http.Request) {
 	contentType := r.Header.Get("Content-Type")
 
 	var dispositivoID, realizadoPor, descripcion, fechaHora string
+	var nivel, novedades string
 	var costo float64
 	var urlPdf *string
 
@@ -142,6 +158,8 @@ func (h *MantenimientoHandler) Crear(w http.ResponseWriter, r *http.Request) {
 		realizadoPor = r.FormValue("realizado_por")
 		descripcion = r.FormValue("descripcion")
 		fechaHora = r.FormValue("fecha_hora")
+		nivel = r.FormValue("nivel")
+		novedades = r.FormValue("novedades")
 		fmt.Sscanf(r.FormValue("costo"), "%f", &costo)
 
 		file, _, err := r.FormFile("pdf")
@@ -166,6 +184,8 @@ func (h *MantenimientoHandler) Crear(w http.ResponseWriter, r *http.Request) {
 			DispositivoID string  `json:"dispositivo_id"`
 			RealizadoPor  string  `json:"realizado_por"`
 			Descripcion   string  `json:"descripcion"`
+			Nivel         string  `json:"nivel"`
+			Novedades     string  `json:"novedades"`
 			Costo         float64 `json:"costo"`
 			FechaHora     string  `json:"fecha_hora"`
 			UrlPdf        *string `json:"url_pdf"`
@@ -177,6 +197,8 @@ func (h *MantenimientoHandler) Crear(w http.ResponseWriter, r *http.Request) {
 		dispositivoID = req.DispositivoID
 		realizadoPor = req.RealizadoPor
 		descripcion = req.Descripcion
+		nivel = req.Nivel
+		novedades = req.Novedades
 		costo = req.Costo
 		fechaHora = req.FechaHora
 		if req.UrlPdf != nil && strings.TrimSpace(*req.UrlPdf) != "" {
@@ -193,33 +215,48 @@ func (h *MantenimientoHandler) Crear(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "dispositivo_id, realizado_por y descripcion son obligatorios", http.StatusBadRequest)
 		return
 	}
+	if !models.EsNivelMantenimientoValido(nivel) {
+		http.Error(w, "nivel inválido: revision|preventivo|correctivo", http.StatusBadRequest)
+		return
+	}
 	if fechaHora == "" {
 		fechaHora = time.Now().Format("2006-01-02 15:04:05")
 	}
 
+	var nivelPtr, novedadesPtr *string
+	if nivel != "" {
+		nivelPtr = &nivel
+	}
+	if novedades != "" {
+		novedadesPtr = &novedades
+	}
+
 	id := uuid.New().String()
 	creadoEn := time.Now().Format(time.RFC3339)
-	_, err := h.DB.Exec(`INSERT INTO mantenimientos (id, dispositivo_id, realizado_por, descripcion, costo, fecha_hora, url_pdf, creado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, dispositivoID, realizadoPor, descripcion, costo, fechaHora, urlPdf, creadoEn)
+	_, err := h.DB.Exec(`INSERT INTO mantenimientos (id, dispositivo_id, realizado_por, descripcion, nivel, novedades, costo, fecha_hora, url_pdf, creado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, dispositivoID, realizadoPor, descripcion, nivelPtr, novedadesPtr, costo, fechaHora, urlPdf, creadoEn)
 	if err != nil {
 		http.Error(w, "Error al insertar mantenimiento: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	RegistrarAuditoria(h.DB, r, "mantenimiento", id, "crear", "", "", "")
+	if nivel != "" {
+		RegistrarAuditoria(h.DB, r, "mantenimiento", id, "actualizar", "nivel", "", nivel)
+	}
 	// Recalcular planes que aplican a este dispositivo/tipo (fecha_real + cada_dias)
 	RecalcularProxima(h.DB, r, dispositivoID, fechaHora)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(map[string]interface{}{"id": id, "message": "Mantenimiento registrado", "url_pdf": urlPdf})
+	json.NewEncoder(w).Encode(map[string]interface{}{"id": id, "message": "Mantenimiento registrado", "url_pdf": urlPdf, "nivel": nivelPtr})
 }
 
 func (h *MantenimientoHandler) Obtener(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var mID, dispID, realizadoPor, descripcion, fechaHora, creadoEn string
 	var costo float64
-	var urlPdf *string
-	err := h.DB.QueryRow(`SELECT id, dispositivo_id, realizado_por, descripcion, costo, fecha_hora, url_pdf, creado_en FROM mantenimientos WHERE id = ?`, id).
-		Scan(&mID, &dispID, &realizadoPor, &descripcion, &costo, &fechaHora, &urlPdf, &creadoEn)
+	var urlPdf, nivel, novedades *string
+	err := h.DB.QueryRow(`SELECT id, dispositivo_id, realizado_por, descripcion, nivel, novedades, costo, fecha_hora, url_pdf, creado_en FROM mantenimientos WHERE id = ?`, id).
+		Scan(&mID, &dispID, &realizadoPor, &descripcion, &nivel, &novedades, &costo, &fechaHora, &urlPdf, &creadoEn)
 	if err == sql.ErrNoRows {
 		http.Error(w, "Mantenimiento no encontrado", http.StatusNotFound)
 		return
@@ -231,7 +268,8 @@ func (h *MantenimientoHandler) Obtener(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"id": mID, "dispositivo_id": dispID, "realizado_por": realizadoPor,
-		"descripcion": descripcion, "costo": costo, "fecha_hora": fechaHora, "url_pdf": urlPdf, "creado_en": creadoEn,
+		"descripcion": descripcion, "nivel": nivel, "novedades": novedades,
+		"costo": costo, "fecha_hora": fechaHora, "url_pdf": urlPdf, "creado_en": creadoEn,
 	})
 }
 
@@ -271,7 +309,7 @@ func (h *MantenimientoHandler) Actualizar(w http.ResponseWriter, r *http.Request
 	}
 
 	contentType := r.Header.Get("Content-Type")
-	var realizadoPor, descripcion, fechaHora *string
+	var realizadoPor, descripcion, fechaHora, nivel, novedades *string
 	var costo *float64
 	var urlPdf *string
 	var urlPdfProvided bool // para distinguir no enviado vs vacío (borrar)
@@ -289,6 +327,12 @@ func (h *MantenimientoHandler) Actualizar(w http.ResponseWriter, r *http.Request
 		}
 		if v := r.FormValue("fecha_hora"); v != "" {
 			fechaHora = &v
+		}
+		if v := r.FormValue("nivel"); v != "" {
+			nivel = &v
+		}
+		if v := r.FormValue("novedades"); v != "" {
+			novedades = &v
 		}
 		if v := r.FormValue("costo"); v != "" {
 			var c float64
@@ -328,6 +372,8 @@ func (h *MantenimientoHandler) Actualizar(w http.ResponseWriter, r *http.Request
 		var req struct {
 			RealizadoPor *string  `json:"realizado_por"`
 			Descripcion  *string  `json:"descripcion"`
+			Nivel        *string  `json:"nivel"`
+			Novedades    *string  `json:"novedades"`
 			Costo        *float64 `json:"costo"`
 			FechaHora    *string  `json:"fecha_hora"`
 			UrlPdf       *string  `json:"url_pdf"`
@@ -340,6 +386,10 @@ func (h *MantenimientoHandler) Actualizar(w http.ResponseWriter, r *http.Request
 		descripcion = req.Descripcion
 		costo = req.Costo
 		fechaHora = req.FechaHora
+		novedades = req.Novedades
+		if req.Nivel != nil && strings.TrimSpace(*req.Nivel) != "" {
+			nivel = req.Nivel
+		}
 		if req.UrlPdf != nil {
 			urlPdfProvided = true
 			v := strings.TrimSpace(*req.UrlPdf)
@@ -358,6 +408,10 @@ func (h *MantenimientoHandler) Actualizar(w http.ResponseWriter, r *http.Request
 			}
 		}
 	}
+	if nivel != nil && !models.EsNivelMantenimientoValido(*nivel) {
+		http.Error(w, "nivel inválido: revision|preventivo|correctivo", http.StatusBadRequest)
+		return
+	}
 
 	// Construir UPDATE dinámico
 	sets := []string{}
@@ -369,6 +423,24 @@ func (h *MantenimientoHandler) Actualizar(w http.ResponseWriter, r *http.Request
 	if descripcion != nil {
 		sets = append(sets, "descripcion = ?")
 		args = append(args, *descripcion)
+	}
+	if nivel != nil {
+		sets = append(sets, "nivel = ?")
+		args = append(args, *nivel)
+		// auditar el cambio de nivel (los vencimientos se calculan desde él)
+		var anterior *string
+		h.DB.QueryRow(`SELECT nivel FROM mantenimientos WHERE id = ?`, id).Scan(&anterior)
+		antStr := ""
+		if anterior != nil {
+			antStr = *anterior
+		}
+		if antStr != *nivel {
+			RegistrarAuditoria(h.DB, r, "mantenimiento", id, "actualizar", "nivel", antStr, *nivel)
+		}
+	}
+	if novedades != nil {
+		sets = append(sets, "novedades = ?")
+		args = append(args, *novedades)
 	}
 	if costo != nil {
 		sets = append(sets, "costo = ?")

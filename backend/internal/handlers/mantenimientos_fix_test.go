@@ -28,7 +28,7 @@ func setupMantFix(t *testing.T) (chi.Router, *sql.DB, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	db.Exec(`CREATE TABLE mantenimientos(id TEXT PRIMARY KEY, dispositivo_id TEXT, realizado_por TEXT, descripcion TEXT, costo REAL, fecha_hora TEXT, url_pdf TEXT, creado_en TEXT)`)
+	db.Exec(`CREATE TABLE mantenimientos(id TEXT PRIMARY KEY, dispositivo_id TEXT, realizado_por TEXT, descripcion TEXT, nivel TEXT, novedades TEXT, costo REAL, fecha_hora TEXT, url_pdf TEXT, creado_en TEXT)`)
 	h := &MantenimientoHandler{DB: db}
 	r := chi.NewRouter()
 	r.Post("/m", h.Crear)

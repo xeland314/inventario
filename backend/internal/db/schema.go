@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS mantenimientos (
     dispositivo_id TEXT NOT NULL,
     realizado_por TEXT NOT NULL,
     descripcion TEXT NOT NULL,
+    nivel TEXT CHECK (nivel IN ('revision','preventivo','correctivo')),
+    novedades TEXT,
     costo REAL DEFAULT 0.0,
     fecha_hora TEXT NOT NULL,
     url_pdf TEXT,
@@ -133,7 +135,7 @@ CREATE INDEX IF NOT EXISTS idx_reportes_etiqueta ON reportes(etiqueta_id);
 
 CREATE TABLE IF NOT EXISTS auditoria (
   id TEXT PRIMARY KEY,
-  entidad TEXT NOT NULL CHECK (entidad IN ('dispositivo','movimiento','mantenimiento','etiqueta','reporte','usuario','tinta','evidencia','plan','toma','conjunto')),
+  entidad TEXT NOT NULL CHECK (entidad IN ('dispositivo','movimiento','mantenimiento','etiqueta','reporte','usuario','tinta','evidencia','plan','toma','conjunto','categoria')),
   entidad_id TEXT NOT NULL,
   accion TEXT NOT NULL CHECK (accion IN ('crear','actualizar','eliminar','baja','asociar','desasociar','impreso','anulado','traslado','reportar','cancelar','resolver','generar','cerrar','escanear')),
   campo TEXT,
@@ -164,6 +166,22 @@ CREATE INDEX IF NOT EXISTS idx_planes_dispositivo ON planes_mantenimiento(dispos
 CREATE INDEX IF NOT EXISTS idx_planes_tipo ON planes_mantenimiento(tipo);
 CREATE INDEX IF NOT EXISTS idx_planes_proxima ON planes_mantenimiento(proxima_fecha);
 CREATE INDEX IF NOT EXISTS idx_planes_activo ON planes_mantenimiento(activo);
+
+-- Mantenimiento por niveles e intervalos (matriz INTEC). Los vencimientos se
+-- calculan al consultar; aquí solo viven los intervalos por categoría y el
+-- mapeo tipo→categoría (un tipo pertenece a una sola categoría).
+CREATE TABLE IF NOT EXISTS categorias_mantenimiento (
+  id TEXT PRIMARY KEY,
+  nombre TEXT NOT NULL,
+  nivel1_dias INTEGER NOT NULL CHECK (nivel1_dias > 0 AND nivel1_dias <= 3650),
+  nivel2_dias INTEGER NOT NULL CHECK (nivel2_dias > 0 AND nivel2_dias <= 3650),
+  orden INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS categoria_tipos (
+  tipo TEXT PRIMARY KEY,
+  categoria_id TEXT NOT NULL REFERENCES categorias_mantenimiento(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_categoria_tipos_cat ON categoria_tipos(categoria_id);
 
 CREATE TABLE IF NOT EXISTS tomas_fisicas (
   id TEXT PRIMARY KEY,
@@ -324,6 +342,8 @@ func InitDB(database *sql.DB) error {
 		`ALTER TABLE dispositivos ADD COLUMN actualizado_en TEXT`,
 		`ALTER TABLE niveles_tinta ADD COLUMN codigo_tinta INTEGER`,
 		`ALTER TABLE frascos ADD COLUMN nivel_porcentaje INTEGER NOT NULL DEFAULT 100 CHECK (nivel_porcentaje BETWEEN 0 AND 100)`,
+		`ALTER TABLE mantenimientos ADD COLUMN nivel TEXT`,
+		`ALTER TABLE mantenimientos ADD COLUMN novedades TEXT`,
 	}
 	for _, m := range migrations {
 		database.Exec(m)
@@ -385,6 +405,11 @@ func InitDB(database *sql.DB) error {
 	database.Exec(`CREATE INDEX IF NOT EXISTS idx_planes_tipo ON planes_mantenimiento(tipo)`)
 	database.Exec(`CREATE INDEX IF NOT EXISTS idx_planes_proxima ON planes_mantenimiento(proxima_fecha)`)
 	database.Exec(`CREATE INDEX IF NOT EXISTS idx_planes_activo ON planes_mantenimiento(activo)`)
+	// Mantenimiento por niveles: categorías con intervalos + mapeo tipo→categoría
+	database.Exec(`CREATE TABLE IF NOT EXISTS categorias_mantenimiento (id TEXT PRIMARY KEY, nombre TEXT NOT NULL, nivel1_dias INTEGER NOT NULL CHECK (nivel1_dias > 0 AND nivel1_dias <= 3650), nivel2_dias INTEGER NOT NULL CHECK (nivel2_dias > 0 AND nivel2_dias <= 3650), orden INTEGER NOT NULL DEFAULT 0)`)
+	database.Exec(`CREATE TABLE IF NOT EXISTS categoria_tipos (tipo TEXT PRIMARY KEY, categoria_id TEXT NOT NULL REFERENCES categorias_mantenimiento(id) ON DELETE CASCADE)`)
+	database.Exec(`CREATE INDEX IF NOT EXISTS idx_categoria_tipos_cat ON categoria_tipos(categoria_id)`)
+	seedCategoriasMantenimiento(database)
 	database.Exec(`CREATE TABLE IF NOT EXISTS tomas_fisicas (id TEXT PRIMARY KEY, sede TEXT NOT NULL, descripcion TEXT, estado TEXT NOT NULL CHECK (estado IN ('abierto','cerrado')) DEFAULT 'abierto', creado_por TEXT REFERENCES usuarios(id) ON DELETE SET NULL, creado_en TEXT NOT NULL DEFAULT (datetime('now')), cerrado_en TEXT, cerrado_por TEXT REFERENCES usuarios(id) ON DELETE SET NULL)`)
 	database.Exec(`CREATE TABLE IF NOT EXISTS toma_items (id TEXT PRIMARY KEY, toma_id TEXT NOT NULL REFERENCES tomas_fisicas(id) ON DELETE CASCADE, etiqueta_id TEXT REFERENCES etiquetas(id) ON DELETE SET NULL, dispositivo_id TEXT REFERENCES dispositivos(id) ON DELETE SET NULL, escaneado_en TEXT NOT NULL DEFAULT (datetime('now')), escaneado_por TEXT REFERENCES usuarios(id) ON DELETE SET NULL, UNIQUE(toma_id, etiqueta_id), UNIQUE(toma_id, dispositivo_id))`)
 	database.Exec(`CREATE INDEX IF NOT EXISTS idx_tomas_sede ON tomas_fisicas(sede)`)
@@ -411,12 +436,12 @@ func InitDB(database *sql.DB) error {
 	// Etiquetas del pool reutilizables para cajas: columna conjunto_id + UNIQUE parcial (ADD COLUMN no permite UNIQUE inline)
 	database.Exec(`ALTER TABLE etiquetas ADD COLUMN conjunto_id TEXT REFERENCES conjuntos(id) ON DELETE SET NULL`)
 	database.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_etiquetas_conjunto ON etiquetas(conjunto_id) WHERE conjunto_id IS NOT NULL`)
-	// Migración auditoria para incluir entidad 'toma'/'conjunto' y accion 'cerrar'/'escanear' si tabla vieja existe
+	// Migración auditoria para incluir entidad 'toma'/'conjunto'/'categoria' y accion 'cerrar'/'escanear' si tabla vieja existe
 	func() {
 		var sqlDef string
 		if err := database.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='auditoria'`).Scan(&sqlDef); err == nil && sqlDef != "" {
-			if !strings.Contains(sqlDef, "'toma'") || !strings.Contains(sqlDef, "'cerrar'") || !strings.Contains(sqlDef, "'conjunto'") {
-				database.Exec(`CREATE TABLE IF NOT EXISTS auditoria_new (id TEXT PRIMARY KEY, entidad TEXT NOT NULL CHECK (entidad IN ('dispositivo','movimiento','mantenimiento','etiqueta','reporte','usuario','tinta','evidencia','plan','toma','conjunto')), entidad_id TEXT NOT NULL, accion TEXT NOT NULL CHECK (accion IN ('crear','actualizar','eliminar','baja','asociar','desasociar','impreso','anulado','traslado','reportar','cancelar','resolver','generar','cerrar','escanear')), campo TEXT, valor_anterior TEXT, valor_nuevo TEXT, usuario_id TEXT REFERENCES usuarios(id) ON DELETE SET NULL, username TEXT, fecha TEXT NOT NULL DEFAULT (datetime('now')))`)
+			if !strings.Contains(sqlDef, "'toma'") || !strings.Contains(sqlDef, "'cerrar'") || !strings.Contains(sqlDef, "'conjunto'") || !strings.Contains(sqlDef, "'categoria'") {
+				database.Exec(`CREATE TABLE IF NOT EXISTS auditoria_new (id TEXT PRIMARY KEY, entidad TEXT NOT NULL CHECK (entidad IN ('dispositivo','movimiento','mantenimiento','etiqueta','reporte','usuario','tinta','evidencia','plan','toma','conjunto','categoria')), entidad_id TEXT NOT NULL, accion TEXT NOT NULL CHECK (accion IN ('crear','actualizar','eliminar','baja','asociar','desasociar','impreso','anulado','traslado','reportar','cancelar','resolver','generar','cerrar','escanear')), campo TEXT, valor_anterior TEXT, valor_nuevo TEXT, usuario_id TEXT REFERENCES usuarios(id) ON DELETE SET NULL, username TEXT, fecha TEXT NOT NULL DEFAULT (datetime('now')))`)
 				database.Exec(`INSERT OR IGNORE INTO auditoria_new SELECT id, entidad, entidad_id, accion, campo, valor_anterior, valor_nuevo, usuario_id, username, fecha FROM auditoria`)
 				database.Exec(`DROP TABLE auditoria`)
 				database.Exec(`ALTER TABLE auditoria_new RENAME TO auditoria`)
@@ -432,6 +457,45 @@ func InitDB(database *sql.DB) error {
 	if _, err := database.Exec(`PRAGMA foreign_keys = ON;`); err != nil {
 		log.Printf("WARN: no se pudo activar foreign_keys: %v", err)
 	}
-	log.Println("✓ Esquema SQLite inicializado (13 tablas, índices y FKs)")
+	log.Println("✓ Esquema SQLite inicializado (tablas, índices y FKs)")
 	return nil
+}
+
+// seedCategoriasMantenimiento siembra la matriz INTEC (9 categorías de la hoja
+// manuscrita + Radiocomunicación) con INSERT OR IGNORE: idempotente y no
+// sobreescribe ajustes hechos vía PUT /api/categorias-mantenimiento.
+// Equivalencia: 1 mes = 30d, 2 = 60, 3 = 90, 6 = 180, 12 = 365.
+func seedCategoriasMantenimiento(database *sql.DB) {
+	cats := [][]interface{}{
+		{"cat-escritorio", "Escritorio", 30, 90, 1},
+		{"cat-laptop", "Laptop", 30, 90, 2},
+		{"cat-pantallas", "Pantallas y proyección", 90, 365, 3},
+		{"cat-tabletas", "Tabletas", 60, 180, 4},
+		{"cat-moviles", "Móviles y cámaras de seguridad", 60, 180, 5},
+		{"cat-perifericos", "Periféricos y controles", 30, 90, 6},
+		{"cat-impresoras", "Impresoras", 30, 90, 7},
+		{"cat-red", "Infraestructura de red", 90, 365, 8},
+		{"cat-proteccion-electrica", "Protección eléctrica", 60, 180, 9},
+		{"cat-radiocomunicacion", "Radiocomunicación", 60, 180, 10},
+	}
+	for _, c := range cats {
+		database.Exec(`INSERT OR IGNORE INTO categorias_mantenimiento (id, nombre, nivel1_dias, nivel2_dias, orden) VALUES (?, ?, ?, ?, ?)`, c...)
+	}
+	tipos := map[string][]string{
+		"cat-escritorio":          {"Desktop"},
+		"cat-laptop":              {"Laptop"},
+		"cat-pantallas":           {"Proyector", "Monitor", "Televisor"},
+		"cat-tabletas":            {"Tablet"},
+		"cat-moviles":             {"Celular", "Camara IP"},
+		"cat-perifericos":         {"Teclado", "Teclados", "Mouse", "Mouses", "Parlante", "Parlantes", "Microfono", "Microfonos", "Control Remoto", "Cargador"},
+		"cat-impresoras":          {"Impresora"},
+		"cat-red":                 {"Router", "Switch", "Access Point", "Firewall"},
+		"cat-proteccion-electrica": {"UPS", "Regulador"},
+		"cat-radiocomunicacion":   {"Radio Comunicador"},
+	}
+	for catID, ts := range tipos {
+		for _, t := range ts {
+			database.Exec(`INSERT OR IGNORE INTO categoria_tipos (tipo, categoria_id) VALUES (?, ?)`, t, catID)
+		}
+	}
 }

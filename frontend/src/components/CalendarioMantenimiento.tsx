@@ -23,13 +23,37 @@ interface Plan {
   activo: number;
 }
 
+interface NivelEstado {
+  nivel: number;
+  dias: number;
+  ultimo?: string | null;
+  base: string;
+  vence: string;
+  estado: string;
+  dias_restantes: number;
+}
+
+interface PendienteNivel {
+  id: string;
+  codigo_activo: string;
+  tipo: string;
+  marca: string;
+  modelo: string;
+  sede?: string | null;
+  categoria: string;
+  peor_estado: string;
+  nivel1?: NivelEstado | null;
+  nivel2?: NivelEstado | null;
+}
+
 type CalendarEvent = {
   date: string; // YYYY-MM-DD
-  kind: 'mantenimiento' | 'plan';
+  kind: 'mantenimiento' | 'plan' | 'vencimiento';
   title: string;
   subtitle: string;
   color: string;
-  raw: Mantenimiento | Plan;
+  raw: Mantenimiento | Plan | PendienteNivel;
+  nivel?: 'N1' | 'N2';
 };
 
 function toDateOnly(s: string): string {
@@ -42,9 +66,10 @@ function toDateOnly(s: string): string {
 export default function CalendarioMantenimiento() {
   const [mants, setMants] = useState<Mantenimiento[]>([]);
   const [planes, setPlanes] = useState<Plan[]>([]);
+  const [pendientes, setPendientes] = useState<PendienteNivel[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [show, setShow] = useState<'todos' | 'mantenimientos' | 'planes'>('todos');
+  const [show, setShow] = useState<'todos' | 'mantenimientos' | 'planes' | 'vencimientos'>('todos');
   const [current, setCurrent] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -56,10 +81,16 @@ export default function CalendarioMantenimiento() {
     Promise.all([
       fetch('/api/mantenimientos').then((r) => (r.ok ? r.json() : { mantenimientos: [] })),
       fetch('/api/planes?activo=1').then((r) => (r.ok ? r.json() : { planes: [] })),
+      fetch('/api/mantenimiento/pendientes?estado=todos').then((r) => (r.ok ? r.json() : { sedes: [] })),
     ])
-      .then(([dm, dp]) => {
+      .then(([dm, dp, dpen]) => {
         setMants(dm.mantenimientos || []);
         setPlanes(dp.planes || []);
+        const dispositivos: PendienteNivel[] = [];
+        for (const s of dpen.sedes || []) {
+          for (const d of s.dispositivos || []) dispositivos.push(d);
+        }
+        setPendientes(dispositivos);
         setError(null);
       })
       .catch((e) => setError(e.message))
@@ -90,12 +121,29 @@ export default function CalendarioMantenimiento() {
         raw: p,
       });
     }
+    // Vencimientos calculados por niveles (N1 revisión / N2 preventivo)
+    for (const d of pendientes) {
+      const niveles: Array<['N1' | 'N2', NivelEstado | null | undefined]> = [['N1', d.nivel1], ['N2', d.nivel2]];
+      for (const [etiqueta, n] of niveles) {
+        if (!n || !n.vence) continue;
+        evs.push({
+          date: toDateOnly(n.vence),
+          kind: 'vencimiento',
+          title: `${etiqueta} ${d.codigo_activo} · ${d.tipo}`,
+          subtitle: `${d.categoria} · vence cada ${n.dias}d`,
+          color: n.estado === 'vencido' ? 'bg-rose-500' : n.estado === 'por_vencer' ? 'bg-amber-500' : 'bg-indigo-600',
+          raw: d,
+          nivel: etiqueta,
+        });
+      }
+    }
     return evs;
-  }, [mants, planes]);
+  }, [mants, planes, pendientes]);
 
   const filtered = useMemo(() => {
     if (show === 'mantenimientos') return events.filter((e) => e.kind === 'mantenimiento');
     if (show === 'planes') return events.filter((e) => e.kind === 'plan');
+    if (show === 'vencimientos') return events.filter((e) => e.kind === 'vencimiento');
     return events;
   }, [events, show]);
 
@@ -140,6 +188,7 @@ export default function CalendarioMantenimiento() {
             <option value="todos">Todos</option>
             <option value="mantenimientos">Solo mantenimientos</option>
             <option value="planes">Solo planes</option>
+            <option value="vencimientos">Solo vencimientos</option>
           </select>
           <a href="/api/planes/calendario.ics" className="text-xs bg-white border border-slate-200 px-3 py-1.5 rounded-full hover:bg-slate-50 inline-flex items-center gap-1"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg> ICS</a>
         </div>
@@ -150,7 +199,8 @@ export default function CalendarioMantenimiento() {
         <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full"><span className="w-2 h-2 bg-emerald-600 rounded-full" /> Mantenimiento realizado</span>
         <span className="inline-flex items-center gap-1.5 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-full"><span className="w-2 h-2 bg-sky-600 rounded-full" /> Plan próximo</span>
         <span className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-full"><span className="w-2 h-2 bg-rose-600 rounded-full" /> Plan vencido</span>
-        <span className="text-slate-500">· Click en día para detalle · {filtered.length} eventos filtrados · {mants.length} mant + {planes.length} planes</span>
+        <span className="inline-flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-full"><span className="w-2 h-2 bg-indigo-600 rounded-full" /> Vencimiento calculado</span>
+        <span className="text-slate-500">· Click en día para detalle · {filtered.length} eventos filtrados · {mants.length} mant + {planes.length} planes + {pendientes.length * 2} vencim.</span>
       </div>
 
       {/* Google Calendar style grid */}
@@ -202,20 +252,26 @@ export default function CalendarioMantenimiento() {
             <div className="mt-4 space-y-2">
               {dayEvents.map((e, i) => {
                 const isMant = e.kind === 'mantenimiento';
+                const isVenc = e.kind === 'vencimiento';
                 const mant = e.raw as Mantenimiento;
                 const plan = e.raw as Plan;
+                const pend = e.raw as PendienteNivel;
                 return (
-                  <div key={i} className={`border rounded-xl p-3 flex gap-3 ${isMant ? 'border-emerald-200 bg-emerald-50/50' : 'border-sky-200 bg-sky-50/50'}`}>
+                  <div key={i} className={`border rounded-xl p-3 flex gap-3 ${isMant ? 'border-emerald-200 bg-emerald-50/50' : isVenc ? 'border-indigo-200 bg-indigo-50/50' : 'border-sky-200 bg-sky-50/50'}`}>
                     <span className={`mt-1 w-2 h-2 rounded-full shrink-0 ${e.color}`} />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-slate-900 truncate">{e.title}</p>
                       <p className="text-xs text-slate-600 truncate">{e.subtitle}</p>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{isMant ? (mant.descripcion) : plan.descripcion}</p>
+                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">
+                        {isMant ? mant.descripcion : isVenc
+                          ? `${pend.categoria} · ${pend.sede || 'sin sede'}${pend.nivel1 && e.nivel === 'N1' && pend.nivel1.ultimo ? ` · último N1 ${String(pend.nivel1.ultimo).slice(0, 10)}` : ''}`
+                          : plan.descripcion}
+                      </p>
                       {isMant && safeHref(mant.url_pdf) && <a href={safeHref(mant.url_pdf)} target="_blank" rel="noreferrer" className="text-xs text-sky-600 underline inline-flex items-center gap-1"><FileText className="w-3 h-3" /> Ver PDF</a>}
                     </div>
                     <div className="shrink-0 flex flex-col gap-1">
-                      <span className={`text-[10px] font-bold px-2 py-1 rounded-full text-white text-center ${e.color}`}>{isMant ? 'MANT' : 'PLAN'}</span>
-                      <a href={`/dispositivos/${isMant ? mant.dispositivo_id : plan.dispositivo_id || ''}`} className={`text-xs px-2 py-1 rounded-full border text-center ${isMant ? 'bg-white border-emerald-200' : 'bg-white border-sky-200'} ${!isMant && !plan.dispositivo_id ? 'opacity-50 pointer-events-none' : ''}`}>
+                      <span className={`text-[10px] font-bold px-2 py-1 rounded-full text-white text-center ${e.color}`}>{isMant ? 'MANT' : isVenc ? e.nivel : 'PLAN'}</span>
+                      <a href={`/dispositivos/${isMant ? mant.dispositivo_id : isVenc ? pend.id : plan.dispositivo_id || ''}`} className={`text-xs px-2 py-1 rounded-full border text-center ${isMant ? 'bg-white border-emerald-200' : isVenc ? 'bg-white border-indigo-200' : 'bg-white border-sky-200'} ${!isMant && !isVenc && !plan.dispositivo_id ? 'opacity-50 pointer-events-none' : ''}`}>
                         Ficha →
                       </a>
                     </div>

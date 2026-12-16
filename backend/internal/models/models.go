@@ -17,7 +17,8 @@ var TiposValidos = map[string]bool{
 	"Desktop": true, "Laptop": true, "Servidor": true, "Tablet": true, "Monitor": true,
 	"Proyector": true, "Impresora": true, "Scanner": true, "Router": true, "Switch": true,
 	"Access Point": true, "Firewall": true, "NAS": true, "UPS": true, "Regulador": true,
-	"Telefono IP": true, "Camara IP": true, "Radio Comunicador": true, "Disco Externo": true, "Otro": true,
+	"Telefono IP": true, "Camara IP": true, "Radio Comunicador": true, "Disco Externo": true,
+	"Televisor": true, "Celular": true, "Control Remoto": true, "Otro": true,
 	// Componentes también válidos como item independiente (cables, discos...)
 	"Ventilador": true, "SSD": true, "HDD": true, "NVMe": true, "RAM": true, "Bateria": true,
 	"Fuente": true, "Placa": true, "CPU": true, "GPU": true, "Teclado": true,
@@ -51,6 +52,23 @@ var TiposMovimientoValidos = map[string]bool{
 	"canibalizacion": true,
 	"instalacion":    true,
 	"retiro":         true,
+}
+
+// Niveles de mantenimiento (matriz INTEC):
+//   - revision   = Nivel 1 (visual y táctil, presencial)
+//   - preventivo = Nivel 2 (reinicia también el Nivel 1)
+//   - correctivo = según requerimiento (no reinicia ningún nivel)
+var NivelesMantenimientoValidos = map[string]bool{
+	"revision":   true,
+	"preventivo": true,
+	"correctivo": true,
+}
+
+func EsNivelMantenimientoValido(n string) bool {
+	if n == "" {
+		return true
+	}
+	return NivelesMantenimientoValidos[n]
 }
 
 var RolesValidos = map[string]bool{
@@ -208,6 +226,7 @@ type Dispositivo struct {
 	Tintas           []NivelTinta  `json:"tintas,omitempty"`
 	Componentes      []Dispositivo `json:"componentes,omitempty"`
 	Etiqueta         *Etiqueta     `json:"etiqueta,omitempty"`
+	Niveles          *NivelesMantenimiento `json:"niveles,omitempty"`
 }
 
 type Movimiento struct {
@@ -227,6 +246,8 @@ type Mantenimiento struct {
 	DispositivoID string `json:"dispositivo_id"`
 	RealizadoPor string  `json:"realizado_por"`
 	Descripcion  string  `json:"descripcion"`
+	Nivel        *string `json:"nivel"`
+	Novedades    *string `json:"novedades"`
 	Costo        float64 `json:"costo"`
 	FechaHora    string  `json:"fecha_hora"`
 	URLPdf       *string `json:"url_pdf"`
@@ -317,6 +338,38 @@ type PlanMantenimiento struct {
 	CreadoEn      string  `json:"creado_en"`
 	ActualizadoEn *string `json:"actualizado_en"`
 	CreadoPor     *string `json:"creado_por"`
+}
+
+// --- Mantenimiento por niveles e intervalos (matriz INTEC) ---
+
+type CategoriaMantenimiento struct {
+	ID         string   `json:"id"`
+	Nombre     string   `json:"nombre"`
+	Nivel1Dias int      `json:"nivel1_dias"`
+	Nivel2Dias int      `json:"nivel2_dias"`
+	Orden      int      `json:"orden"`
+	Tipos      []string `json:"tipos,omitempty"`
+}
+
+// EstadoNivelMantenimiento es calculado al consultar; nunca se escribe en la BD.
+// Ultimo = fecha del último mantenimiento que reinicia este nivel (nil si nunca hubo).
+// Base = fecha desde la que se cuenta (último ?? creado_en del dispositivo).
+// Estado: al_dia | por_vencer (dentro del margen) | vencido (hoy > vence).
+type EstadoNivelMantenimiento struct {
+	Nivel         int     `json:"nivel"`
+	Dias          int     `json:"dias"`
+	Ultimo        *string `json:"ultimo"`
+	Base          string  `json:"base"`
+	Vence         string  `json:"vence"`
+	Estado        string  `json:"estado"`
+	DiasRestantes int     `json:"dias_restantes"`
+}
+
+type NivelesMantenimiento struct {
+	CategoriaID *string                   `json:"categoria_id"`
+	Categoria   *string                   `json:"categoria"`
+	Nivel1      *EstadoNivelMantenimiento `json:"nivel1"`
+	Nivel2      *EstadoNivelMantenimiento `json:"nivel2"`
 }
 
 type TomaFisica struct {

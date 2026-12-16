@@ -163,6 +163,12 @@ func (h *DispositivoHandler) Obtener(w http.ResponseWriter, r *http.Request) {
 	if errEti == nil {
 		d.Etiqueta = &et
 	}
+	// Niveles de mantenimiento (calculado al consultar, sin fechas fijas).
+	// ?margen= ajusta la ventana de «por vencer» (default 7 días).
+	if d.Niveles, err = CalcularNivelesDispositivo(h.DB, d.ID, d.Tipo, d.CreadoEn, margenDesdeRequest(r)); err != nil {
+		// sin niveles no es fatal: se devuelve la ficha sin el bloque
+		d.Niveles = nil
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(d)
 }

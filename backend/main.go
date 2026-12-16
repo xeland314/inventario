@@ -202,6 +202,7 @@ func main() {
 	tomaHandler := &handlers.TomaHandler{DB: database}
 	frascoHandler := &handlers.FrascoHandler{DB: database}
 	conjuntoHandler := &handlers.ConjuntoHandler{DB: database}
+	catMantHandler := &handlers.CategoriaMantenimientoHandler{DB: database}
 	iaHandler := &handlers.IAHandler{
 		DB:            database,
 		MasterKey:     []byte(encryptionKey),
@@ -313,6 +314,10 @@ func main() {
 				r.Patch("/mantenimientos/{id}", mantHandler.Actualizar)
 				r.Delete("/mantenimientos/{id}", mantHandler.Eliminar)
 
+				// Categorías de mantenimiento (intervalos por nivel)
+				r.Put("/categorias-mantenimiento/{id}", catMantHandler.Actualizar)
+				r.Put("/categorias-mantenimiento/tipos/{tipo}", catMantHandler.AsignarTipo)
+
 				// Tintas escritura (nivel en impresora)
 				r.Put("/impresoras/{id}/tintas", tintaHandler.Actualizar)
 				r.Put("/dispositivos/{id}/tintas", tintaHandler.Actualizar)
@@ -348,6 +353,8 @@ func main() {
 
 			r.Get("/mantenimientos", mantHandler.Listar)
 			r.Get("/mantenimientos/{id}", mantHandler.Obtener)
+			r.Get("/mantenimiento/pendientes", mantHandler.Pendientes)
+			r.Get("/categorias-mantenimiento", catMantHandler.Listar)
 
 			r.Get("/impresoras/{id}/tintas", tintaHandler.Obtener)
 			r.Get("/dispositivos/{id}/tintas", tintaHandler.Obtener)

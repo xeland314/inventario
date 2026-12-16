@@ -42,6 +42,7 @@ export default function DispositivoDetail({ id: propId }) {
   const [savingDisp, setSavingDisp] = useState(false);
   const [movimientos, setMovimientos] = useState([]);
   const [showEscaner, setShowEscaner] = useState(false);
+  const [nuevoNivel, setNuevoNivel] = useState('revision');
   const etiquetaInputRef = useRef<HTMLInputElement>(null);
 
   const fetchAll = () => {
@@ -159,6 +160,8 @@ export default function DispositivoDetail({ id: propId }) {
       dispositivo_id: id,
       realizado_por: fd.get('realizado_por'),
       descripcion: fd.get('descripcion'),
+      nivel: fd.get('nivel') || undefined,
+      novedades: (fd.get('novedades') || '').toString().trim() || undefined,
       costo: parseFloat(fd.get('costo')) || 0,
       fecha_hora: new Date().toISOString().slice(0, 19).replace('T', ' '),
     };
@@ -167,7 +170,9 @@ export default function DispositivoDetail({ id: propId }) {
     let res;
     if (pdfFile && pdfFile.size > 0) {
       const form = new FormData();
-      Object.entries(payload).forEach(([k, v]) => form.append(k, String(v)));
+      Object.entries(payload).forEach(([k, v]) => {
+        if (v !== undefined) form.append(k, String(v));
+      });
       form.append('pdf', pdfFile);
       res = await fetch('/api/mantenimientos', { method: 'POST', body: form });
     } else if (urlPdf) {
@@ -185,6 +190,7 @@ export default function DispositivoDetail({ id: propId }) {
     }
     if (res.ok) {
       e.target.reset();
+      setNuevoNivel('revision');
       fetchAll();
     } else {
       const err = await res.text().catch(() => '');
@@ -215,6 +221,10 @@ export default function DispositivoDetail({ id: propId }) {
       form.append('realizado_por', fd.get('realizado_por'));
       form.append('descripcion', fd.get('descripcion'));
       form.append('costo', fd.get('costo') || '0');
+      const nivelEdit = (fd.get('nivel') || '').toString();
+      if (nivelEdit) form.append('nivel', nivelEdit);
+      const novedadesEdit = (fd.get('novedades') || '').toString().trim();
+      if (novedadesEdit) form.append('novedades', novedadesEdit);
       form.append('pdf', pdfFile);
       const res = await fetch(`/api/mantenimientos/${mantId}`, { method: 'PUT', body: form });
       if (res.ok) {
@@ -232,6 +242,10 @@ export default function DispositivoDetail({ id: propId }) {
       descripcion: fd.get('descripcion'),
       costo: parseFloat(fd.get('costo')) || 0,
     };
+    const nivelEdit = (fd.get('nivel') || '').toString();
+    if (nivelEdit) body.nivel = nivelEdit;
+    const novedadesEdit = (fd.get('novedades') || '').toString().trim();
+    if (novedadesEdit) body.novedades = novedadesEdit;
     if (hasNewUrlField) {
       body.url_pdf = urlPdfValue;
     }
@@ -289,6 +303,42 @@ export default function DispositivoDetail({ id: propId }) {
             {dispositivo.fecha_baja && (
               <div className="mt-4 bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2 rounded-lg text-sm">
                 <strong>Dado de baja:</strong> {dispositivo.fecha_baja} — {dispositivo.motivo_baja}
+              </div>
+            )}
+            {dispositivo.niveles && (
+              <div className="mt-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Mantenimiento por niveles · {dispositivo.niveles.categoria}
+                </p>
+                <div className="mt-3 grid sm:grid-cols-2 gap-3">
+                  {[
+                    { clave: 'nivel1', etiqueta: 'N1 · Revisión', dias: dispositivo.niveles.nivel1?.dias },
+                    { clave: 'nivel2', etiqueta: 'N2 · Preventivo', dias: dispositivo.niveles.nivel2?.dias },
+                  ].map((nv) => {
+                    const n = dispositivo.niveles[nv.clave];
+                    if (!n) return null;
+                    const badge =
+                      n.estado === 'al_dia'
+                        ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                        : n.estado === 'por_vencer'
+                          ? 'bg-amber-100 text-amber-700 border-amber-200'
+                          : 'bg-rose-100 text-rose-700 border-rose-200';
+                    return (
+                      <div key={nv.clave} className={`border rounded-lg px-3 py-2 ${badge}`}>
+                        <p className="text-xs font-bold">
+                          {nv.etiqueta} <span className="font-normal opacity-70">· cada {nv.dias} d</span>
+                        </p>
+                        <p className="text-xs mt-1">
+                          {n.estado === 'vencido' ? 'Vencido el' : 'Vence'} <strong>{n.vence}</strong>
+                          {n.ultimo ? <> · último {String(n.ultimo).slice(0, 10)}</> : <> · sin registro previo</>}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-slate-400 mt-2">
+                  Calculado desde el último mantenimiento del nivel (o del alta si nunca tuvo). Nivel 2 reinicia también el Nivel 1.
+                </p>
               </div>
             )}
           </div>
@@ -360,6 +410,9 @@ export default function DispositivoDetail({ id: propId }) {
                 <option>Telefono IP</option>
                 <option>Radio Comunicador</option>
                 <option>Camara IP</option>
+                <option>Televisor</option>
+                <option>Celular</option>
+                <option>Control Remoto</option>
                 <option>Disco Externo</option>
                 <option>Mouse</option>
                 <option>Teclado</option>
@@ -636,7 +689,17 @@ export default function DispositivoDetail({ id: propId }) {
                       <input name="realizado_por" defaultValue={m.realizado_por} placeholder="Técnico / Proveedor" required className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
                       <input name="costo" type="number" step="0.01" defaultValue={m.costo} placeholder="Costo" className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
                     </div>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <select name="nivel" defaultValue={m.nivel || ''} className="border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                        <option value="">— nivel (sin cambiar) —</option>
+                        <option value="revision">Revisión (N1)</option>
+                        <option value="preventivo">Preventivo (N2)</option>
+                        <option value="correctivo">Correctivo</option>
+                      </select>
+                      <p className="text-[11px] text-slate-400 self-center">Dejar vacío mantiene el nivel actual (útil para filas viejas sin nivel).</p>
+                    </div>
                     <textarea name="descripcion" defaultValue={m.descripcion} placeholder="Descripción" required rows="3" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
+                    <textarea name="novedades" defaultValue={m.novedades || ''} placeholder="Novedades (lo que antes iba mezclado en la descripción)" rows="2" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
                     <input name="url_pdf" defaultValue={m.url_pdf || ''} placeholder="URL del informe (https://... ) — deja vacío para borrar, o sube nuevo PDF" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
                     <div className="flex items-center gap-3">
                       <input name="pdf" type="file" accept="application/pdf" className="flex-1 text-sm" />
@@ -655,8 +718,30 @@ export default function DispositivoDetail({ id: propId }) {
                   <>
                     <div className="flex justify-between items-start gap-3">
                       <div className="flex-1">
-                        <p className="font-semibold text-sm text-slate-800">{m.realizado_por}</p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-semibold text-sm text-slate-800">{m.realizado_por}</p>
+                          {m.nivel && (
+                            <span
+                              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                                m.nivel === 'revision'
+                                  ? 'bg-sky-100 text-sky-700'
+                                  : m.nivel === 'preventivo'
+                                    ? 'bg-indigo-100 text-indigo-700'
+                                    : 'bg-orange-100 text-orange-700'
+                              }`}
+                            >
+                              {m.nivel === 'revision' ? 'N1 Revisión' : m.nivel === 'preventivo' ? 'N2 Preventivo' : 'Correctivo'}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-sm text-slate-600 mt-1 whitespace-pre-wrap">{m.descripcion}</p>
+                        {m.novedades && (
+                          <p className="text-sm text-amber-800 mt-1 whitespace-pre-wrap bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+                            <span className="font-bold text-xs uppercase tracking-wide">Novedades</span>
+                            <br />
+                            {m.novedades}
+                          </p>
+                        )}
                         <p className="text-xs text-slate-400 mt-2 inline-flex items-center gap-1"><Clock className="w-3 h-3" /> {m.fecha_hora} · <DollarSign className="w-3 h-3" /> {m.costo}</p>
                       </div>
                       <div className="flex flex-col gap-2 items-end shrink-0">
@@ -694,7 +779,34 @@ export default function DispositivoDetail({ id: propId }) {
           <summary className="font-semibold text-sm cursor-pointer text-slate-700">+ Registrar mantenimiento</summary>
           <form onSubmit={handleMant} className="mt-4 space-y-3">
             <input name="realizado_por" placeholder="Técnico / Proveedor" required className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-600 block mb-1">Nivel</label>
+                <select name="nivel" value={nuevoNivel} onChange={(e) => setNuevoNivel(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                  <option value="revision">Revisión (Nivel 1)</option>
+                  <option value="preventivo">Preventivo (Nivel 2)</option>
+                  <option value="correctivo">Correctivo</option>
+                </select>
+              </div>
+              <p className="text-[11px] text-slate-400 self-end">
+                El nivel reinicia los contadores: un preventivo reinicia N1 y N2; una revisión solo el N1; un correctivo no reinicia nada.
+              </p>
+            </div>
+            {nuevoNivel === 'revision' && (
+              <div className="bg-sky-50 border border-sky-100 rounded-lg p-3">
+                <p className="text-xs font-bold text-sky-700 uppercase tracking-wide">Ayuda F1 — inspección visual y táctil</p>
+                <ul className="mt-2 grid sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600">
+                  {['Limpieza superficial', 'Estado físico', 'Cables y conexiones', 'Ruidos inusuales', 'Funcionamiento'].map((punto) => (
+                    <li key={punto} className="flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 bg-sky-400 rounded-full shrink-0" /> {punto} <span className="text-slate-400">(OK / Novedad)</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] text-slate-400 mt-2">Usa esta lista al revisar; las novedades se anotan abajo. El checklist completo se guarda en el plan 08.</p>
+              </div>
+            )}
             <textarea name="descripcion" placeholder="Descripción del trabajo" required rows="3" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
+            <textarea name="novedades" placeholder="Novedades del F1/F2 (opcional): qué se observó, pendientes que pasan a correctivo…" rows="2" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
             <div className="flex gap-3">
               <input name="costo" type="number" step="0.01" placeholder="Costo" className="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
               <input name="pdf" type="file" accept="application/pdf" className="flex-1 text-sm" />
